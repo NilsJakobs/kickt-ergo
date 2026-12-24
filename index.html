@@ -20,16 +20,28 @@ button:disabled{opacity:.45;cursor:default}
 .primary:active{background:#d99f2b}
 .bar{display:flex;gap:8px;flex-wrap:wrap}
 .bar button{flex:1 1 130px}
-#all{flex-basis:100%}
+#all,#resume{flex-basis:100%}
+#links{color:var(--dim);font-size:15px}
+#links b{color:var(--text);font-weight:600}
+#links .off{color:var(--warn)}
+body:not(.riding) #links,body:not(.riding) #more{display:none}
+body.riding:not(.more) .setup,body.riding .idle{display:none}
+main>*{min-width:0}
+main{grid-template-columns:minmax(0,1fr)}
+#vt.long{font-size:clamp(16px,5.4vw,40px);line-height:1.6}
+#segleft{white-space:nowrap}
+@media(min-width:560px){body.riding .vals b:not(.long){font-size:58px}}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.two button[aria-pressed=true]{background:var(--text);color:var(--bg);border-color:var(--text);font-weight:650}
 #msg{color:var(--dim);min-height:1.4em}
 #msg.err{color:var(--warn)}
-.target{display:grid;grid-template-columns:76px 1fr 76px;gap:10px;align-items:stretch}
+.target{display:grid;grid-template-columns:76px minmax(0,1fr) 76px;gap:10px;align-items:stretch}
 .target .col{display:grid;gap:10px}
 .target button{font-size:24px;font-weight:650;padding:0;min-height:72px}
 .big{text-align:center;align-self:center}
-.big b{display:block;font-size:clamp(76px,25vw,150px);line-height:1;color:var(--target);font-weight:700;letter-spacing:-.03em}
+.big b{display:block;font-size:clamp(56px,calc(39vw - 58px),160px);line-height:1;color:var(--target);font-weight:700;letter-spacing:-.03em}
 .lab{color:var(--dim);font-size:15px}
-.vals{display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid var(--line);padding:12px 0}
+.vals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;border-block:1px solid var(--line);padding:12px 0}
 .vals div{text-align:center}
 .vals b{display:block;font-size:clamp(28px,8.5vw,46px);line-height:1.15;font-weight:650}
 .vals .p b{color:var(--power)}
@@ -76,7 +88,8 @@ nav button[aria-current=page]{background:var(--panel);color:var(--text);font-wei
 </head>
 <body data-tab="drive">
 <main>
-  <div class="bar">
+  <button id="resume" class="primary idle" hidden></button>
+  <div class="bar setup">
     <button id="all" class="primary" hidden>Alle verbinden</button>
     <button id="conn" class="primary">Kickr verbinden</button>
     <button id="hrconn">Pulsgurt verbinden</button>
@@ -84,6 +97,8 @@ nav button[aria-current=page]{background:var(--panel);color:var(--text);font-wei
     <button id="demo">Demo</button>
   </div>
   <p id="msg" role="status">Noch nicht verbunden. Kickr einstecken und kurz antreten.</p>
+
+  <p id="links"></p>
 
   <div class="target">
     <div class="col"><button data-d="-5" aria-label="5 Watt weniger">−5</button><button data-d="-25" aria-label="25 Watt weniger">−25</button></div>
@@ -105,41 +120,48 @@ nav button[aria-current=page]{background:var(--panel);color:var(--text);font-wei
   <div class="bar">
     <button id="go" class="primary" disabled>Start</button>
     <button id="skip" hidden>Nächster Abschnitt</button>
-    <button id="save" disabled>TCX speichern</button>
-    <button id="reset" disabled>Neue Fahrt</button>
+    <button id="more">Einstellungen</button>
+    <button id="save" class="idle" disabled>TCX speichern</button>
+    <button id="reset" class="idle" disabled>Neue Fahrt</button>
   </div>
   <p id="sum"></p>
   <section id="report" hidden></section>
 
-  <div class="modes" id="modes">
+  <div class="modes setup" id="modes">
     <button data-m="manual" aria-pressed="true">Feste Leistung</button>
     <button data-m="interval" aria-pressed="false">Intervalle</button>
     <button data-m="hr" aria-pressed="false">Nach Puls</button>
   </div>
-  <div class="presets" id="presets"></div>
-  <fieldset id="iv" hidden>
-    <div class="row head"><span></span><span>Minuten</span><span>Watt</span></div>
-    <div class="row"><span>Einfahren</span><input type="number" id="wuM" min="0" step="0.5" aria-label="Einfahren Minuten"><input type="number" id="wuW" min="0" step="5" aria-label="Einfahren Watt"></div>
-    <div class="row"><span>Belastung</span><input type="number" id="onM" min="0" step="0.5" aria-label="Belastung Minuten"><input type="number" id="onW" min="0" step="5" aria-label="Belastung Watt"></div>
-    <div class="row"><span>Pause</span><input type="number" id="ofM" min="0" step="0.5" aria-label="Pause Minuten"><input type="number" id="ofW" min="0" step="5" aria-label="Pause Watt"></div>
-    <div class="row"><span>Ausfahren</span><input type="number" id="cdM" min="0" step="0.5" aria-label="Ausfahren Minuten"><input type="number" id="cdW" min="0" step="5" aria-label="Ausfahren Watt"></div>
+  <div class="presets setup" id="presets"></div>
+  <fieldset id="iv" class="setup" hidden>
+    <div class="two" id="ivkind"><button type="button" data-h="0">Vorgabe in Watt</button><button type="button" data-h="1">Vorgabe als Puls</button></div>
+    <div class="row head"><span></span><span>Minuten</span><span id="ivunit">Watt</span></div>
+    <div class="row"><span>Einfahren</span><input type="number" id="wuM" min="0" step="0.5" aria-label="Einfahren Minuten"><input type="number" id="wuW" class="w" min="0" step="5" aria-label="Einfahren Watt"><input type="number" id="wuH" class="h" min="80" step="1" aria-label="Einfahren Puls"></div>
+    <div class="row"><span>Belastung</span><input type="number" id="onM" min="0" step="0.5" aria-label="Belastung Minuten"><input type="number" id="onW" class="w" min="0" step="5" aria-label="Belastung Watt"><input type="number" id="onH" class="h" min="80" step="1" aria-label="Belastung Puls"></div>
+    <div class="row"><span>Pause</span><input type="number" id="ofM" min="0" step="0.5" aria-label="Pause Minuten"><input type="number" id="ofW" class="w" min="0" step="5" aria-label="Pause Watt"><input type="number" id="ofH" class="h" min="80" step="1" aria-label="Pause Puls"></div>
+    <div class="row"><span>Ausfahren</span><input type="number" id="cdM" min="0" step="0.5" aria-label="Ausfahren Minuten"><input type="number" id="cdW" class="w" min="0" step="5" aria-label="Ausfahren Watt"><input type="number" id="cdH" class="h" min="80" step="1" aria-label="Ausfahren Puls"></div>
     <div class="row"><span>Wiederholungen</span><input type="number" id="rep" min="1" max="50" step="1" aria-label="Wiederholungen"><span class="head" id="total"></span></div>
+    <label class="check" id="rampl"><input type="checkbox" id="ramp"><span>Ein- und Ausfahren als Rampe: beginnt beziehungsweise endet bei der halben Leistung.</span></label>
   </fieldset>
-  <fieldset id="hrset" hidden>
-    <label class="one"><span>Ziel-Puls</span><input type="number" id="hrT" min="90" max="220" inputmode="numeric"></label>
+  <fieldset id="hrset" class="setup" hidden>
+    <label class="one" id="hrTl"><span>Ziel-Puls</span><input type="number" id="hrT" min="90" max="220" inputmode="numeric"></label>
     <label class="one"><span>Höchstens Watt</span><input type="number" id="hrMax" min="50" max="800" inputmode="numeric"></label>
     <label class="one"><span>Mindestens Watt, damit startet die Fahrt</span><input type="number" id="hrMin" min="30" max="400" inputmode="numeric"></label>
     <label class="check"><input type="checkbox" id="mpc"><span>Vorausschauend regeln (MPC): plant die nächsten 2 Minuten mit einem Modell deines Pulses. Aus: einfacher PI-Regler.</span></label>
     <p class="lab">Die App passt die Watt alle 10 Sekunden an. Bis der Ziel-Puls erreicht ist, dauert es einige Minuten.</p>
+    <p class="lab" id="mtext"></p>
   </fieldset>
-  <label class="one"><span>Dein Maximalpuls, für die Zonen</span><input type="number" id="maxHR" min="120" max="230" inputmode="numeric"></label>
-  <label class="check"><input type="checkbox" id="guard"><span>Entlasten bei niedriger Trittfrequenz: unter 45 U/min halbiert sich das Ziel, ab 60 U/min gilt es wieder voll.</span></label>
-  <p class="lab">Tasten am Zwift Ride: Schalttasten und Hebel rechts +5 W, links −5 W. Steuerkreuz hoch und runter ±25 W. A startet und pausiert. Beim Training nach Puls ändern sie den Ziel-Puls um 1 oder 5 Schläge.</p>
-  <p class="lab" id="ver"></p>
+  <label class="one setup"><span>Dein Maximalpuls, für die Zonen</span><input type="number" id="maxHR" min="120" max="230" inputmode="numeric"></label>
+  <label class="check setup"><input type="checkbox" id="beep"><span>Töne: Countdown vor jedem Intervallwechsel und Warnton, wenn Puls oder Kickr ausfallen.</span></label>
+  <label class="check setup"><input type="checkbox" id="guard"><span>Entlasten bei niedriger Trittfrequenz: unter 45 U/min halbiert sich das Ziel, ab 60 U/min gilt es wieder voll.</span></label>
+  <p class="lab setup">Tasten am Zwift Ride: Schalttasten und Hebel rechts +5 W, links −5 W. Steuerkreuz hoch und runter ±25 W. A startet und pausiert. Beim Training nach Puls ändern sie den Ziel-Puls um 1 oder 5 Schläge.</p>
+  <p class="lab setup" id="ver"></p>
   <section id="rides">
     <p id="rmsg" class="lab" role="status"></p>
     <div id="list"></div>
     <div id="detail"></div>
+    <div id="backup"></div>
+    <input type="file" id="file" multiple hidden>
   </section>
 </main>
 <nav aria-label="Bereiche"><div><button data-tab="drive" aria-current="page">Fahren</button><button data-tab="rides">Fahrten</button></div></nav>
@@ -147,7 +169,7 @@ nav button[aria-current=page]{background:var(--panel);color:var(--text);font-wei
 "use strict";
 const $=id=>document.getElementById(id);
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=10;
+const VER=11;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -190,15 +212,32 @@ const send=(c,d)=>{ // nicht jeder Browser kennt alle Schreibarten
 let tab='drive';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const now=()=>Date.now();
+const limit=(p,ms)=>{let t;return Promise.race([p,new Promise((_,no)=>t=setTimeout(()=>no(new Error('Zeitüberschreitung')),ms))]).finally(()=>clearTimeout(t))};
 const fmt=s=>{s=Math.max(0,Math.round(s));const h=s/3600|0,m=(s%3600)/60|0,x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
 
 /* ---------- Einstellungen ---------- */
-const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true};
+const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true};
 let cfg={...DEF};
 try{cfg={...DEF,...JSON.parse(localStorage.getItem('kickr-ergo')||'{}')}}catch(e){}
 const store=()=>{try{localStorage.setItem('kickr-ergo',JSON.stringify(cfg))}catch(e){}};
 let range={min:0,max:800};
 const clamp=w=>Math.round(Math.min(range.max,Math.max(range.min,w)));
+
+/* ---------- Töne ---------- */
+let audio=null;
+addEventListener('pointerdown',()=>{ // Browser erlauben Ton erst nach einer Berührung
+  try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();if(audio.state!=='running')audio.resume().catch(()=>{})}catch(e){}
+},{passive:true});
+function beep(hz,ms,wait=0){
+  if(!cfg.beep||!audio)return;
+  try{
+    if(audio.state!=='running')audio.resume().catch(()=>{});
+    const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+wait/1000;
+    o.frequency.value=hz;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.4,t+.01);g.gain.setValueAtTime(.4,t+ms/1000-.02);g.gain.linearRampToValueAtTime(0,t+ms/1000);
+    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+ms/1000);
+  }catch(e){}
+}
+const alarmTone=()=>{for(let i=0;i<3;i++)beep(440,220,i*320)};
 
 /* ---------- Bluetooth: Trainer ---------- */
 let live={p:null,c:null,h:null,v:null,tp:0,tc:0,th:0};
@@ -323,8 +362,10 @@ async function open(dev){
   const pm=await chr(ps,0x2A63);if(pm)await sub(pm,dv=>gotPower(parsePower(dv)));
   return t;
 }
+let useId=0;
 async function use(dev){
-  const t=await open(dev);
+  const id=++useId,t=await limit(open(dev),20000);
+  if(id!==useId)throw new Error('überholt');
   trainer=t;sent=null;want=null;
   say(`Verbunden mit ${dev.name||'Trainer'} (${t.kind==='ftms'?'FTMS':'Wahoo-Protokoll'}).`);
   apply();ui();
@@ -333,10 +374,10 @@ async function onLost(){
   const had=trainer;trainer=null;sent=null;live.p=live.c=live.v=null;
   if(userClosed){if(had)say('Verbindung getrennt.');ui();return}
   if(reconnecting)return;reconnecting=true;
-  const resume=run;pause();ui();
-  for(let i=0;i<20&&!userClosed;i++){
+  const resume=run;pause();ui();if(resume)alarmTone();
+  for(let i=0;i<60&&!userClosed;i++){
     say('Verbindung verloren, ich verbinde neu …',true);
-    try{await use(device);reconnecting=false;if(resume)start(true);return}catch(e){await sleep(2000)}
+    try{await use(device);reconnecting=false;if(resume)start(true);return}catch(e){try{device.gatt.disconnect()}catch(_){}await sleep(Math.min(8000,1500+i*500))}
   }
   reconnecting=false;say('Der Kickr ist nicht erreichbar. Bitte neu verbinden.',true);ui();
 }
@@ -375,25 +416,54 @@ $('conn').onclick=async()=>{
   reconnecting=false;$('conn').disabled=false;ui();
 };
 
-/* ---------- Bluetooth: Pulsgurt ---------- */
-let hrOn=false;const hrBound=new WeakSet();
-async function linkHr(d){
-  const link=async()=>{
-    const c=await(await(await d.gatt.connect()).getPrimaryService(0x180D)).getCharacteristic(0x2A37);
-    c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;put('h',v.getUint8(0)&1?v.getUint16(1,true):v.getUint8(1))});
-    await c.startNotifications();hrOn=true;$('hrconn').textContent='Puls: '+(d.name||'verbunden');recallUi();
+/* ---------- Hält eine Nebenverbindung (Pulsgurt, Zwift Ride) dauerhaft am Leben ----------
+   Genau eine Suchschleife, jeder Versuch mit Zeitlimit, Ende erst, wenn der Nutzer trennt. */
+function keeper(open,show,kind){
+  const k={dev:null,want:false,up:false,busy:false};
+  const bound=new WeakSet();
+  const drop=()=>{try{k.dev&&k.dev.gatt.disconnect()}catch(e){}};
+  const once=async()=>{
+    await limit(open(k.dev),12000);
+    if(k.dev.gatt.connected===false)throw new Error('gleich wieder getrennt');
+    k.up=true;show(k);
   };
-  await link();
-  if(!hrBound.has(d)){hrBound.add(d);d.addEventListener('gattserverdisconnected',async()=>{
-    if(!hrOn)return;
-    hrOn=false;$('hrconn').textContent='Pulsgurt verbinden';recallUi();
-    for(let i=0;i<20&&!hrOn;i++){await sleep(3000);if(hrOn)return;try{await link();return}catch(e){}}
-  })}
-  remember('puls',d);
+  async function chase(){
+    if(k.busy)return;k.busy=true;let locked=0;
+    for(let i=0;k.want&&!k.up;i++){
+      show(k);
+      try{await once()}catch(e){
+        drop();
+        if(e&&e.locked&&++locked>=4){k.want=false;say(why(e),true);break}
+        await sleep(Math.min(8000,1000+i*700));
+      }
+    }
+    k.busy=false;show(k);recallUi();
+  }
+  k.lost=()=>{if(!k.up)return;k.up=false;show(k);if(k.want)chase()};
+  k.link=async d=>{
+    k.want=false;if(k.dev&&k.dev!==d)drop();
+    k.dev=d;k.want=true;k.up=false;k.busy=true;
+    if(!bound.has(d)){bound.add(d);d.addEventListener('gattserverdisconnected',()=>{if(k.dev===d)k.lost()})}
+    show(k);
+    try{try{await once()}catch(e){if(!k.want)throw e;drop();await sleep(1200);await once()}remember(kind,d)}
+    catch(e){k.want=false;drop();throw e}
+    finally{k.busy=false;show(k);recallUi()}
+  };
+  k.stop=()=>{k.want=false;k.up=false;drop();show(k);recallUi()};
+  return k;
 }
+setInterval(()=>{for(const k of [belt,zr])if(k.up&&k.dev.gatt.connected===false)k.lost()},3000); // falls der Browser das Ereignis verschluckt
+
+/* ---------- Bluetooth: Pulsgurt ---------- */
+const belt=keeper(async d=>{
+  const c=await(await(await d.gatt.connect()).getPrimaryService(0x180D)).getCharacteristic(0x2A37);
+  c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;put('h',v.getUint8(0)&1?v.getUint16(1,true):v.getUint8(1))});
+  await c.startNotifications();
+},k=>{$('hrconn').textContent=k.up?'Puls: '+(k.dev.name||'verbunden'):k.want?'Pulsgurt wird gesucht, abbrechen':'Pulsgurt verbinden'},'puls');
 $('hrconn').onclick=async()=>{
+  if(belt.want){belt.stop();return}
   if(noBT())return;
-  try{await linkHr(await navigator.bluetooth.requestDevice({filters:[{services:[0x180D]}]}))}
+  try{await belt.link(await navigator.bluetooth.requestDevice({filters:[{services:[0x180D]}]}))}
   catch(e){if(!cancelled(e))say('Pulsgurt: '+why(e),true)}
 };
 
@@ -432,40 +502,30 @@ function zrData(dv){
   const fresh=[...on].filter(k=>!zrHeld.has(k));zrHeld=on;
   for(const k of fresh)ZR_DO[k]();
 }
-let zr=null,zrStop=false;
-async function zrOpen(d){
-  const g=await d.gatt.connect();let s=null;
-  for(const u of [ZR,ZR_OLD])if(!s)try{s=await g.getPrimaryService(u)}catch(e){}
-  if(!s){zrStop=true;g.disconnect();throw new Error('Der Zwift Ride gibt seine Tasten nicht frei. Ab Firmware 1.3 musst du ihn einmal am Tag in der Zwift-App entsperren und Zwift danach schließen.')}
+const zr=keeper(async d=>{
   zrHeld=new Set();
-  const listen=async(n)=>{const c=await s.getCharacteristic(zrChar(n));c.addEventListener('characteristicvaluechanged',e=>zrData(e.target.value));await c.startNotifications()};
+  const g=await d.gatt.connect();let s=null;
+  for(let n=0;n<2&&!s;n++){ // direkt nach dem Verbinden fehlt der Dienst manchmal kurz
+    if(n)await sleep(800);
+    for(const u of [ZR,ZR_OLD])if(!s)try{s=await g.getPrimaryService(u)}catch(e){}
+  }
+  if(!s)throw Object.assign(new Error('Der Zwift Ride gibt seine Tasten nicht frei. Ab Firmware 1.3 musst du ihn einmal am Tag in der Zwift-App entsperren und Zwift danach schließen.'),{locked:d.gatt.connected!==false});
+  const listen=async n=>{const c=await s.getCharacteristic(zrChar(n));c.addEventListener('characteristicvaluechanged',e=>zrData(e.target.value));await c.startNotifications()};
   await listen(2);await listen(4);
   const rx=await s.getCharacteristic(zrChar(3)),hi=new TextEncoder().encode('RideOn');
   await(rx.writeValueWithoutResponse&&rx.properties&&rx.properties.writeWithoutResponse?rx.writeValueWithoutResponse(hi):send(rx,hi));
-  $('zrconn').textContent='Zwift Ride trennen';
-}
-async function linkRide(d){
-  zrStop=false;$('zrconn').textContent='Verbinde …';
-  if(!d.zrBound){d.zrBound=true;d.addEventListener('gattserverdisconnected',async()=>{
-    zrHeld=new Set();$('zrconn').textContent='Zwift Ride verbinden';
-    for(let i=0;i<40&&!zrStop&&zr===d;i++){await sleep(2000);if(zrStop||zr!==d)return;try{await zrOpen(d);return}catch(e){}}
-    if(zr===d)zr=null;
-  })}
-  await zrOpen(d);zr=d;
-  remember('ride',d);recallUi();
-}
+},k=>{$('zrconn').textContent=k.up?'Zwift Ride trennen':k.want?'Zwift Ride wird gesucht, abbrechen':'Zwift Ride verbinden'},'ride');
 $('zrconn').onclick=async()=>{
-  if(zr){zrStop=true;const d=zr;zr=null;d.gatt.disconnect();$('zrconn').textContent='Zwift Ride verbinden';return}
+  if(zr.want){zr.stop();return}
   if(noBT())return;
   try{
-    const d=await pick('ride',ZR,'Zwift',[{services:[ZR]},{namePrefix:'Zwift'}],[ZR,ZR_OLD]);
-    await linkRide(d);
+    await zr.link(await pick('ride',ZR,'Zwift',[{services:[ZR]},{namePrefix:'Zwift'}],[ZR,ZR_OLD]));
     say('Zwift Ride verbunden. Rechts schalten: +5 W, links: −5 W.');
-  }catch(e){zr=null;$('zrconn').textContent='Zwift Ride verbinden';if(!cancelled(e))say('Zwift Ride: '+why(e),true);else if(IOS)say(why(e))}
+  }catch(e){if(!cancelled(e))say('Zwift Ride: '+why(e),true);else if(IOS)say(why(e))}
 };
 
 /* ---------- Gemerkte Geräte wiederfinden, soweit der Browser das kann ---------- */
-const DEV={kickr:['Kickr',()=>!!trainer,linkTrainer],puls:['Pulsgurt',()=>hrOn,linkHr],ride:['Zwift Ride',()=>!!zr,linkRide]};
+const DEV={kickr:['Kickr',()=>!!trainer,linkTrainer],puls:['Pulsgurt',()=>belt.want,d=>belt.link(d)],ride:['Zwift Ride',()=>zr.want,d=>zr.link(d)]};
 const known=k=>{try{return JSON.parse(localStorage.getItem('geraet-'+k))}catch(e){return null}};
 function remember(k,d){try{localStorage.setItem('geraet-'+k,JSON.stringify({id:d.id,name:d.name||''}))}catch(e){}}
 const canRecall=()=>!!(navigator.bluetooth&&typeof navigator.bluetooth.getDevices==='function');
@@ -473,7 +533,6 @@ let recalling=false;
 function recallUi(){
   $('all').hidden=!canRecall()||recalling||run||!Object.keys(DEV).some(k=>known(k)&&!DEV[k][1]());
 }
-const limit=(p,ms)=>{let t;return Promise.race([p,new Promise((_,no)=>t=setTimeout(()=>no(new Error('Zeitüberschreitung')),ms))]).finally(()=>clearTimeout(t))};
 async function seen(d){ // Chrome verlangt vor dem Verbinden ein Lebenszeichen des Geräts
   if(typeof d.watchAdvertisements!=='function')return;
   const stop=new AbortController();
@@ -492,11 +551,10 @@ async function recall(){
       if(on())continue;
       if(!d){missing.push(name);continue}
       say(`Suche ${name} …`);
-      try{await seen(d);if(!on())await limit(link(d),20000);ok.push(name)}
+      try{await seen(d);if(!on())await link(d);ok.push(name)}
       catch(e){
-        missing.push(name);try{d.gatt.disconnect()}catch(_){}
-        if(k==='kickr'){userClosed=true;reconnecting=false;$('conn').disabled=false}
-        if(k==='ride'){zr=null;$('zrconn').textContent='Zwift Ride verbinden'}
+        missing.push(name);
+        if(k==='kickr'){try{d.gatt.disconnect()}catch(_){}userClosed=true;reconnecting=false;$('conn').disabled=false}
       }
       if(k==='kickr'){reconnecting=false;$('conn').disabled=false}
     }
@@ -519,6 +577,19 @@ $('demo').onclick=()=>{
   apply();ui();
 };
 
+/* Pulsvorgabe: fest oder aus dem Intervallplan, k Sekunden in der Zukunft */
+const hrMode=()=>cfg.mode==='hr'||(cfg.mode==='interval'&&cfg.ivH);
+const inPlan=()=>cfg.mode==='interval'&&segs.length>0;
+function goal(k=0){
+  let g=cfg.hrT;
+  if(cfg.mode==='interval'){
+    let i=segI,t=segT+k;const a=segs.length?segs:plan();
+    while(i<a.length-1&&t>=a[i].d){t-=a[i].d;i++}
+    g=(a[i]?a[i].h:cfg.wuH)+offset;
+  }
+  return Math.min(cfg.maxHR-5,Math.max(80,g));
+}
+
 /* ---------- Pulsregelung, Takt 10 s: wahlweise MPC oder PI-Regler in Geschwindigkeitsform ---------- */
 /* Kleiner linearer MPC: Puls = K·Watt (PT1, 1 Schritt Totzeit) + Störung, Takt 10 s, Horizont 2 min */
 const MPC={K:.25,tau:40,Ts:10,N:12,R:.06,up:8,down:-20,tauR:70};
@@ -536,7 +607,7 @@ function mpcSolve(m,x,d,uOld,uNow,lim){ // liefert die nächste Änderung in Wat
   const N=MPC.N,{K,a,G,Hi}=m,free=[];
   let z=a*x+(1-a)*K*uOld;                // wirkt wegen der Totzeit noch mit der alten Leistung
   for(let j=0;j<N;j++){free.push(z+d+(lim.trend||0)*Math.min(j+1,6));z=a*z+(1-a)*K*uNow}
-  const ref=free.map((_,j)=>lim.target-(lim.target-x-d)*Math.exp(-(j+1)*MPC.Ts/MPC.tauR)); // sanft ans Ziel statt sofort
+  let q=x+d;const ease=1-Math.exp(-MPC.Ts/MPC.tauR),ref=free.map((_,j)=>q+=ease*(lim.goal(j+1)-q)); // sanft ans Ziel, kommende Zielwechsel sind schon bekannt
   const f=G[0].map((_,i)=>G.reduce((s,g,j)=>s+g[i]*(free[j]-ref[j]),0));
   const A=[],b=[],cap=[];
   const add=(row,v,max)=>{A.push(row);b.push(v);cap.push(max)};
@@ -560,50 +631,71 @@ function mpcSolve(m,x,d,uOld,uNow,lim){ // liefert die nächste Änderung in Wat
   return Math.max(MPC.down,Math.min(MPC.up,u[0]));
 }
 let model=null;
-const hrNew=w=>({w,at:now(),prev:null,sum:0,n:0,ps:0,pn:0,lost:0,alarm:'',x:null,d:0,u:0,tr:0});
+const hrNew=w=>({w,at:now(),prev:null,sum:0,n:0,ps:0,pn:0,lost:0,alarm:'',x:null,d:0,u:0,tr:0,log:[],odd:0,stuck:null,same:0,sameAt:0});
 let hr=hrNew(null);
 const hrClamp=w=>Math.min(cfg.hrMax,Math.max(cfg.hrMin,w));
 function hrInit(w){hr=hrNew(hrClamp(w))}
 function mpcStep(m){ // Beobachter (Modellpuls x, Störung d mit Trend), dann Optimierung über 2 Minuten
-  model=model||mpcMake(MPC.K,MPC.tau);
+  model=model||mpcMake(MPC.K,MPC.tau);       // Vorschau nur für Anstiege: eine Belastung bleibt bis zum Ende voll
   const u=hr.pn?hr.ps/hr.pn:hr.w;            // wirklich getretene Leistung
   if(hr.x===null){hr.x=MPC.K*u;hr.d=m-hr.x;hr.tr=0}
   else{hr.x=model.a*hr.x+(1-model.a)*MPC.K*hr.u;const i=m-hr.x-hr.d;hr.x+=.2*i;hr.d+=.3*i;hr.tr+=.3*(.3*i-hr.tr)}
   hr.u=u;
-  return mpcSolve(model,hr.x,hr.d,u,hr.w,{target:cfg.hrT,min:Math.min(cfg.hrMin,cfg.hrMax),max:cfg.hrMax,cap:cfg.maxHR-3,trend:hr.tr});
+  return mpcSolve(model,hr.x,hr.d,u,hr.w,{goal:j=>Math.max(goal(),goal(j*MPC.Ts)),min:Math.min(cfg.hrMin,cfg.hrMax),max:cfg.hrMax,cap:cfg.maxHR-3,trend:hr.tr});
+}
+/* Plausibilität: hängt der Messwert oder reagiert der Puls nicht auf deutlich mehr Leistung, wird nicht weiter hochgeregelt */
+function hrOdd(m,n){
+  const mean=(a,k)=>a.reduce((s,x)=>s+x[k],0)/a.length,g=hr.log;
+  g.push({u:hr.pn?hr.ps/hr.pn:hr.w,m});if(g.length>13)g.shift();
+  if(hr.stuck!==null){
+    if(Math.abs(m-hr.stuck)>=3){hr.stuck=null;hr.odd=0;g.length=0}
+    return hr.stuck!==null;
+  }
+  let odd=n-hr.sameAt>=120000&&live.p>20;
+  if(g.length===13){
+    const dP=mean(g.slice(9,12),'u')-mean(g.slice(1,4),'u'),dH=mean(g.slice(11),'m')-mean(g.slice(3,5),'m');
+    hr.odd=dP>=40&&dH<.5?hr.odd+1:0;odd=odd||hr.odd>=2;
+  }
+  if(odd){hr.stuck=m;hr.w=hrClamp(Math.min(hr.w,g[0].u))}
+  return odd;
 }
 function hrStep(n){
-  const before=hr.w,h=live.h!=null&&live.h>=40?live.h:null;
+  const before=hr.w,was=hr.alarm,h=live.h!=null&&live.h>=40?live.h:null;
   if(h===null){
     hr.lost=hr.lost||n;hr.prev=null;hr.x=null;hr.sum=hr.n=hr.ps=hr.pn=0;hr.at=n;
+    hr.log.length=0;hr.stuck=null;hr.sameAt=n;
     if(n-hr.lost>10000){hr.alarm='Kein Puls, Leistung gesenkt';hr.w=hrClamp(cfg.hrMin)}
   }else if(h>=cfg.maxHR){
     hr.lost=0;hr.alarm='Maximalpuls erreicht, Leistung gesenkt';hr.w=hrClamp(cfg.hrMin);hr.prev=null;hr.x=null;hr.sum=hr.n=hr.ps=hr.pn=0;hr.at=n;
   }else{
+    if(h!==hr.same||live.p==null||live.p<=20){hr.same=h;hr.sameAt=n}
     hr.lost=0;hr.sum+=h;hr.n++;if(live.p!=null){hr.ps+=live.p;hr.pn++}
     if(n-hr.at>=10000){
-      const m=hr.sum/hr.n,e=cfg.hrT-m;let d;
+      const m=hr.sum/hr.n,e=goal()-m,odd=hrOdd(m,n);let d;
       if(cfg.mpc)d=mpcStep(m);
       else{d=(hr.prev===null?0:-2*(m-hr.prev))+(Math.abs(e)<=1?0:.33*e);d=Math.max(e<-10?-20:-10,Math.min(5,d));hr.x=null}
       const idle=live.c!=null?live.c<45:live.p!=null&&live.p<.7*hr.w;
-      if(d>0&&(low||idle))d=0; // nicht hochregeln, wenn gerade nicht getreten wird
-      hr.w=hrClamp(hr.w+d);hr.prev=m;hr.sum=hr.n=hr.ps=hr.pn=0;hr.at=n;hr.alarm='';
+      if(d>0&&(low||idle||odd))d=0; // nicht hochregeln, wenn gerade nicht getreten wird
+      hr.w=hrClamp(hr.w+d);hr.prev=m;hr.sum=hr.n=hr.ps=hr.pn=0;hr.at=n;hr.alarm=odd?'Puls reagiert nicht, Gurt prüfen':'';
     }
   }
+  if(hr.alarm&&hr.alarm!==was)alarmTone();
   if(Math.round(before)!==Math.round(hr.w))apply();
 }
 
 /* ---------- Fahrt ---------- */
 let run=false,elapsed=0,last=0,rec=[],lastSample=-1,dist=0,offset=0,segs=[],segI=0,segT=0,low=false,lowAt=0,saved=true;
 function plan(){
-  const s=[],add=(n,m,w)=>{if(m>0)s.push({n,d:Math.round(m*60),w})};
-  add('Einfahren',cfg.wuM,cfg.wuW);
+  const s=[],add=(n,k,r)=>{const m=cfg[k+'M'],w=cfg[k+'W'],up=r===1,dn=r===-1,on=cfg.ramp&&!cfg.ivH;
+    if(m>0)s.push({n,d:Math.round(m*60),a:on&&up?Math.round(w/2):w,b:on&&dn?Math.round(w/2):w,h:cfg[k+'H']})};
+  add('Einfahren','wu',1);
   const r=Math.max(1,Math.min(50,Math.round(cfg.rep)));
-  for(let i=1;i<=r;i++){add(`Belastung ${i} von ${r}`,cfg.onM,cfg.onW);if(i<r)add('Pause',cfg.ofM,cfg.ofW)}
-  add('Ausfahren',cfg.cdM,cfg.cdW);
+  for(let i=1;i<=r;i++){add(`Belastung ${i} von ${r}`,'on');if(i<r)add('Pause','of')}
+  add('Ausfahren','cd',-1);
   return s;
 }
-function target(){if(cfg.mode==='hr')return clamp(hr.w===null?hrClamp(cfg.hrMin):hrClamp(hr.w));return cfg.mode==='interval'&&segs[segI]?clamp(segs[segI].w+offset):clamp(cfg.watt)}
+const segW=(g,t)=>g.a+(g.b-g.a)*Math.min(1,Math.max(0,t/g.d));
+function target(){if(hrMode())return clamp(hr.w===null?hrClamp(cfg.hrMin):hrClamp(hr.w));return cfg.mode==='interval'&&segs[segI]?clamp(segW(segs[segI],segT)+offset):clamp(cfg.watt)}
 function apply(){if(trainer)setWant(run?(low?Math.max(range.min,Math.round(target()/2)):target()):'free')}
 let lock=null;
 async function wake(){try{if(run&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}}catch(e){}}
@@ -612,7 +704,7 @@ let usedPlan=false;
 const noHR='Für das Training nach Puls bitte zuerst den Pulsgurt verbinden und anlegen.';
 function start(auto){
   if(!trainer||run)return;
-  if(cfg.mode==='hr'){
+  if(hrMode()){
     if(live.h==null&&auto!==true){say(noHR,true);return}
     hrInit(hr.w===null?cfg.hrMin:hr.w);
   }
@@ -624,29 +716,33 @@ function pause(){if(!run)return;run=false;keep();low=false;if(lock)lock.release(
 $('go').onclick=()=>run?pause():start();
 function nextSeg(over=0){
   segI++;segT=over;
-  if(segI>=segs.length){segI=segs.length-1;segT=segs[segI].d;pause();segs=[];cfg.mode='manual';say('Training fertig. Der Widerstand ist gelöst.');}
-  apply();ui();
+  if(segI>=segs.length){segI=segs.length-1;segT=segs[segI].d;pause();segs=[];offset=0;cfg.mode='manual';hr.w=null;hr.alarm='';say('Training fertig. Der Widerstand ist gelöst.');}
+  beep(1175,500);apply();ui();
 }
 $('skip').onclick=()=>{if(segs.length)nextSeg()};
 $('reset').onclick=()=>{
   if(!saved&&!$('reset').dataset.sure){$('reset').dataset.sure=1;$('reset').textContent='Wirklich verwerfen?';setTimeout(()=>{delete $('reset').dataset.sure;$('reset').textContent='Neue Fahrt'},4000);return}
   delete $('reset').dataset.sure;$('reset').textContent='Neue Fahrt';
-  pause();keep();keptN=0;elapsed=0;rec=[];lastSample=-1;dist=0;segs=[];segI=0;segT=0;offset=0;saved=true;usedPlan=false;hr.w=null;hr.alarm='';store();ui();
+  pause();keep();if(rec.length)closeRide(RIDE+rec[0].t);resumeSeen.at=0;learnSoon();keptN=0;elapsed=0;rec=[];lastSample=-1;dist=0;segs=[];segI=0;segT=0;offset=0;saved=true;usedPlan=false;hr.w=null;hr.alarm='';store();ui();
 };
 function tick(){ // läuft per Timer und bei jedem Messwert, damit es auch im Hintergrund weitergeht
   const n=now();
   for(const k of ['p','c','h'])if(live[k]!=null&&n-live['t'+k]>5000)live[k]=null;
   if(run){
     const dt=(n-last)/1000;last=n;elapsed+=dt;dist+=(live.v||0)/3.6*dt;
-    if(cfg.mode==='interval'&&segs.length){segT+=dt;if(segT>=segs[segI].d)nextSeg(segT-segs[segI].d)}
+    if(inPlan()){
+      const g=segs[segI],left=g.d-segT;segT+=dt;
+      if(segT>=g.d)nextSeg(segT-g.d);
+      else{for(const k of [3,2,1])if(left>k&&g.d-segT<=k)beep(784,120);if(g.a!==g.b&&!hrMode())apply()}
+    }
     if(cfg.guard&&live.c!=null){
       if(!low&&live.c<45){lowAt=lowAt||n;if(n-lowAt>2500){low=true;lowAt=0;apply()}}
       else if(low&&live.c>=60){low=false;apply()}
       else lowAt=0;
     }else if(low){low=false;apply()}
-    if(cfg.mode==='hr')hrStep(n);
+    if(run&&hrMode())hrStep(n);
     const s=Math.floor(elapsed);
-    if(run&&s>lastSample){lastSample=s;rec.push({t:n,e:s,p:live.p,c:live.c,h:live.h,v:live.v,d:dist,w:target(),t2:cfg.mode==='hr'?cfg.hrT:null});saved=false;if(s%15===0)keep()}
+    if(run&&s>lastSample){lastSample=s;rec.push({t:n,e:s,p:live.p,c:live.c,h:live.h,v:live.v,d:dist,w:target(),t2:hrMode()?goal():null});saved=false;if(s%15===0)keep()}
   }
   if(live.p!=null&&(!hist.length||n-hist[hist.length-1].t>200))hist.push({t:n,p:live.p});
   while(hist.length&&n-hist[0].t>3000)hist.shift();
@@ -654,18 +750,28 @@ function tick(){ // läuft per Timer und bei jedem Messwert, damit es auch im Hi
 const hist=[];
 
 /* ---------- Oberfläche ---------- */
+$('more').onclick=()=>{document.body.classList.toggle('more');ui()};
+function linksUi(){
+  const x=(n,up,want)=>up?`${n} <b>verbunden</b>`:want?`<span class="off">${n} wird gesucht</span>`:'';
+  $('links').innerHTML=[x('Kickr',trainer,true),x('Puls',belt.up||(trainer&&trainer.kind==='demo'),belt.want),x('Zwift Ride',zr.up,zr.want)].filter(Boolean).join(', ');
+}
 function ui(){
+  document.body.classList.toggle('riding',run);if(!run)document.body.classList.remove('more');
+  $('more').textContent=document.body.classList.contains('more')?'Einstellungen ausblenden':'Einstellungen';resumeUi();
   $('conn').textContent=trainer?(trainer.kind==='demo'?'Demo beenden':'Kickr trennen'):'Kickr verbinden';
   $('conn').classList.toggle('primary',!trainer);
   $('demo').hidden=!!trainer;recallUi();
   $('go').disabled=!trainer;$('go').textContent=run?'Pause':elapsed?'Weiter':'Start';
-  const iv=cfg.mode==='interval',act=iv&&segs.length>0;
+  const iv=cfg.mode==='interval',act=inPlan();
   $('skip').hidden=!act;$('seg').hidden=!act;
   $('save').disabled=!rec.length||run;$('reset').disabled=!rec.length||run;
   for(const b of $('modes').children){b.setAttribute('aria-pressed',b.dataset.m===cfg.mode);b.disabled=act||(b.dataset.m==='interval'&&(run||elapsed>0))}
-  $('presets').hidden=cfg.mode!=='manual';$('hrset').hidden=cfg.mode!=='hr';
-  document.querySelectorAll('[data-d]').forEach(b=>{const d=+b.dataset.d,v=cfg.mode==='hr'?Math.sign(d)*(Math.abs(d)>5?5:1):d;
-    b.textContent=(v>0?'+':'−')+Math.abs(v);b.setAttribute('aria-label',`${Math.abs(v)} ${cfg.mode==='hr'?'Schläge':'Watt'} ${v>0?'mehr':'weniger'}`)});
+  $('presets').hidden=cfg.mode!=='manual';$('hrset').hidden=!hrMode();$('hrTl').hidden=cfg.mode!=='hr';
+  for(const b of $('ivkind').children)b.setAttribute('aria-pressed',(b.dataset.h==='1')===cfg.ivH);
+  $('ivunit').textContent=cfg.ivH?'Puls':'Watt';$('rampl').hidden=cfg.ivH;
+  for(const e of $('iv').querySelectorAll('.w'))e.hidden=cfg.ivH;for(const e of $('iv').querySelectorAll('.h'))e.hidden=!cfg.ivH;
+  document.querySelectorAll('[data-d]').forEach(b=>{const d=+b.dataset.d,v=hrMode()?Math.sign(d)*(Math.abs(d)>5?5:1):d;
+    b.textContent=(v>0?'+':'−')+Math.abs(v);b.setAttribute('aria-label',`${Math.abs(v)} ${hrMode()?'Schläge':'Watt'} ${v>0?'mehr':'weniger'}`)});
   report();if(tab==='rides'&&openRide===null)rides();
   $('iv').hidden=!iv||act;
   const pl=plan();$('total').textContent='Gesamt '+fmt(pl.reduce((a,s)=>a+s.d,0));
@@ -674,13 +780,14 @@ function ui(){
 function draw(){
   document.querySelector('nav button').textContent=run&&tab==='rides'?`Fahrt läuft, ${fmt(Math.floor(elapsed))}`:'Fahren';
   if(tab!=='drive')return;
-  if(cfg.mode==='hr'){$('tgt').textContent=cfg.hrT;$('tunit').textContent=`Schläge/min, gerade ${low?Math.round(target()/2):target()} Watt`}else{$('tunit').textContent='Watt';$('tgt').textContent=cfg.mode==='interval'&&!segs.length?clamp((plan()[0]||{w:0}).w):target()}
-  $('tlab').textContent=cfg.mode==='hr'?(hr.alarm||(low?'Ziel-Puls (Watt gerade halbiert)':'Ziel-Puls')):low?'Ziel (gerade halbiert)':cfg.mode==='interval'&&offset?`Ziel (${offset>0?'+':'−'}${Math.abs(offset)} W zum Plan)`:'Ziel';
+  if(run)linksUi();
+  if(hrMode()){$('tgt').textContent=Math.round(goal());$('tunit').textContent=`Schläge/min, gerade ${low?Math.round(target()/2):target()} Watt`}else{$('tunit').textContent='Watt';$('tgt').textContent=cfg.mode==='interval'&&!segs.length?clamp((plan()[0]||{a:0}).a):target()}
+  $('tlab').textContent=hrMode()?(hr.alarm||(low?'Ziel-Puls (Watt gerade halbiert)':inPlan()&&offset?`Ziel-Puls (${offset>0?'+':'−'}${Math.abs(offset)} zum Plan)`:'Ziel-Puls')):low?'Ziel (gerade halbiert)':cfg.mode==='interval'&&offset?`Ziel (${offset>0?'+':'−'}${Math.abs(offset)} W zum Plan)`:'Ziel';
   $('vp').textContent=live.p==null?'–':Math.round(hist.reduce((a,x)=>a+x.p,0)/(hist.length||1));
   $('vc').textContent=live.c==null?'–':Math.round(live.c);
   $('vh').textContent=live.h||'–';
-  $('vt').textContent=fmt(Math.floor(elapsed));
-  if(segs.length){$('segname').textContent=segs[segI].n+(segs[segI+1]?`, danach ${segs[segI+1].w+offset} W`:'');$('segleft').textContent='noch '+fmt(Math.ceil(segs[segI].d-segT))}
+  $('vt').textContent=fmt(Math.floor(elapsed));$('vt').className=elapsed>=3600?'long':'';
+  if(segs.length){$('segname').textContent=segs[segI].n+(segs[segI+1]?`, danach ${hrMode()?'Puls '+(segs[segI+1].h+offset):segs[segI+1].a+offset+' W'}`:'');$('segleft').textContent='noch '+fmt(Math.ceil(segs[segI].d-segT))}
   if(rec.length){
     const ps=rec.filter(r=>r.p!=null).map(r=>r.p),sum=ps.reduce((a,b)=>a+b,0);
     $('sum').textContent=ps.length?`Schnitt ${Math.round(sum/ps.length)} W, Maximum ${Math.max(0,...ps.slice(-20000))} W, Arbeit ${Math.round(sum/1000)} kJ, ${(dist/1000).toFixed(1).replace('.',',')} km`:'';
@@ -689,16 +796,20 @@ function draw(){
 }
 const ZC=['#8fa6b0','#6aa9f0','#6fca8c','#f09a4c','#ee6a62'],ZN=['Erholung','Grundlage','Tempo','Schwelle','Maximal'],ZF=[0,.6,.7,.8,.9];
 const zoneOf=h=>{const x=h/cfg.maxHR;let z=0;for(let i=1;i<5;i++)if(x>=ZF[i]-1e-9)z=i;return z};
-function thin(a,n){ // ganze Fahrt auf n Punkte mitteln
-  if(a.length<=n)return a;
-  const o=[],k=a.length/n,avg=(g,f)=>{const v=g.map(x=>x[f]).filter(x=>x!=null);return v.length?v.reduce((p,q)=>p+q,0)/v.length:null};
-  for(let i=0;i<n;i++){const g=a.slice(Math.floor(i*k),Math.floor((i+1)*k));o.push({...g[0],p:avg(g,'p'),h:avg(g,'h'),w:avg(g,'w')})}
+function thin(a,n){ // ganze Fahrt auf etwa n gleich lange Zeitabschnitte mitteln, Lücken bleiben Lücken
+  if(!a.length)return a;
+  const e0=a[0].e,k=(a[a.length-1].e-e0+1)/n;if(k<=1)return a;
+  const o=[],avg=(g,f)=>{let s=0,c=0;for(const x of g)if(x[f]!=null){s+=x[f];c++}return c?s/c:null};
+  for(let i=0;i<a.length;){const b=Math.floor((a[i].e-e0)/k),g=[];while(i<a.length&&Math.floor((a[i].e-e0)/k)===b)g.push(a[i++]);
+    o.push({...g[0],p:avg(g,'p'),h:avg(g,'h'),w:avg(g,'w'),t2:avg(g,'t2')})}
   return o;
 }
+const missing=a=>a.length?a[a.length-1].e+1-a.length:0; // Sekunden ohne Messwerte
 let whole={n:-1,d:[]};
 function chart(){
   if(!run&&whole.n!==rec.length)whole={n:rec.length,d:thin(rec,500)};
-  plot($('cv'),run?rec.slice(-600):whole.d,run);
+  const from=rec.length?rec[rec.length-1].e-600:0;
+  plot($('cv'),run?rec.slice(-600).filter(x=>x.e>from):whole.d,run);
 }
 function plot(c,d,run){
   const beats=d.some(x=>x.h),r=devicePixelRatio||1,W=c.clientWidth,H=beats?290:150;
@@ -707,7 +818,8 @@ function plot(c,d,run){
   const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,W,H);
   g.font='13px system-ui';g.fillStyle='#a3b9bf';
   if(d.length<2){g.fillText('Hier erscheinen Leistung und Puls der letzten 10 Minuten.',0,H/2);return}
-  const L=34,X=i=>L+i/(Math.max(d.length,run?60:2)-1)*(W-L);
+  const L=34,e0=d[0].e,span=Math.max(d[d.length-1].e-e0,run?60:1),X=i=>L+(d[i].e-e0)/span*(W-L);
+  const gap=Math.max(10,span/500*4),cut=i=>i>0&&d[i].e-d[i-1].e>gap;
   const panel=(title,top,bottom,lo,hi,ticks)=>{
     const Y=v=>bottom-(v-lo)/(hi-lo)*(bottom-top);
     g.fillStyle='#a3b9bf';g.textAlign='left';g.fillText(title,0,top-10);
@@ -716,7 +828,7 @@ function plot(c,d,run){
     return Y;
   };
   const line=(k,Y,col,w,dash)=>{g.strokeStyle=col;g.lineWidth=w;g.setLineDash(dash||[]);g.beginPath();let up=true;
-    d.forEach((x,i)=>{if(x[k]==null){up=true;return}up?g.moveTo(X(i),Y(x[k])):g.lineTo(X(i),Y(x[k]));up=false});g.stroke();g.setLineDash([])};
+    d.forEach((x,i)=>{if(cut(i))up=true;if(x[k]==null){up=true;return}up?g.moveTo(X(i),Y(x[k])):g.lineTo(X(i),Y(x[k]));up=false});g.stroke();g.setLineDash([])};
   let m=100;for(const x of d)m=Math.max(m,x.p||0,x.w);m=Math.ceil(m/100)*100;
   const Yp=panel('Leistung in Watt',24,122,0,m,[0,m/2,m]);
   line('p',Yp,'#7fd0e0',2);line('w',Yp,'#f5b83d',2);
@@ -726,11 +838,11 @@ function plot(c,d,run){
     const Yh=panel('Puls, Farbe nach Zone',168,266,lo,hi,t);
     line('t2',Yh,'#eef3ef',1.5,[5,5]);
     g.lineWidth=2.5;g.lineCap='round';
-    for(let i=1;i<d.length;i++)if(d[i].h&&d[i-1].h){g.strokeStyle=ZC[zoneOf(d[i].h)];g.beginPath();g.moveTo(X(i-1),Yh(d[i-1].h));g.lineTo(X(i),Yh(d[i].h));g.stroke()}
+    for(let i=1;i<d.length;i++)if(d[i].h&&d[i-1].h&&!cut(i)){g.strokeStyle=ZC[zoneOf(d[i].h)];g.beginPath();g.moveTo(X(i-1),Yh(d[i-1].h));g.lineTo(X(i),Yh(d[i].h));g.stroke()}
     g.lineCap='butt';
   }
   g.fillStyle='#a3b9bf';g.textAlign='left';g.fillText(fmt(d[0].e),L,H-6);
-  if(!run||d.length>=60){g.textAlign='right';g.fillText(fmt(d[d.length-1].e),W,H-6)}
+  if(!run||span>60){g.textAlign='right';g.fillText(fmt(d[d.length-1].e),W,H-6)}
   g.textAlign='left';
 }
 
@@ -756,7 +868,8 @@ function reportHtml(rec,usedPlan){
   if(tot)h+='<div><span class="lab">Zeit in den Pulszonen</span>'+o.zones.map((z,i)=>{
     const lo=Math.ceil(ZF[i]*cfg.maxHR-1e-9),hi=i<4?Math.ceil(ZF[i+1]*cfg.maxHR-1e-9)-1:null;
     return `<div class="zone"><span>${ZN[i]}<br><span class="lab">${i?(hi?lo+'–'+hi:'ab '+lo):'bis '+hi}</span></span><i style="width:${z/top*100}%;background:${ZC[i]}"></i><span>${fmt(z)}</span></div>`}).join('')+'</div>';
-  const notes=[];
+  const notes=[],mi=missing(rec);
+  if(mi>=10)notes.push(`Lücken: ${fmt(mi)} ohne Messwerte, im Diagramm unterbrochen.`);
   if(o.np==null)notes.push('Normalized Power erscheint ab 10 Minuten Fahrt.');
   if(o.drift!=null)notes.push('Pulsdrift: so viel weniger Watt pro Herzschlag in der zweiten Hälfte, ohne die ersten 5 Minuten. Unter etwa 5 % gilt als stabil.');
   else if(tot)notes.push(usedPlan?'Pulsdrift ist bei Intervallen nicht aussagekräftig und entfällt.':'Pulsdrift erscheint ab 25 Minuten gleichmäßiger Fahrt.');
@@ -765,7 +878,7 @@ function reportHtml(rec,usedPlan){
 }
 function bump(d){
   if(cfg.mode==='hr'){cfg.hrT=Math.min(cfg.maxHR-5,Math.max(90,cfg.hrT+Math.sign(d)*(Math.abs(d)>5?5:1)));$('hrT').value=cfg.hrT;store();draw();return}
-  if(cfg.mode==='interval'){if(!segs.length){say('Im Intervallmodus stellst du die Watt unten ein, während der Fahrt verschieben die Tasten den ganzen Plan.');return}offset+=d}
+  if(cfg.mode==='interval'){if(cfg.ivH)d=Math.sign(d)*(Math.abs(d)>5?5:1);if(!segs.length){say('Im Intervallmodus stellst du die Werte unten ein, während der Fahrt verschieben die Tasten den ganzen Plan.');return}offset+=d}
   else{cfg.watt=clamp(cfg.watt+d);store()}
   apply();draw();
 }
@@ -783,15 +896,20 @@ for(const b of $('modes').children)b.onclick=()=>{
     hr.w=null;hr.alarm='';
     if(run)say('Feste Leistung läuft.');
   }
+  if(m==='interval')hr.w=null;
   cfg.mode=m;store();apply();ui()};
-for(const [k,lo,hi] of [['maxHR',120,230],['hrT',90,225],['hrMax',50,800],['hrMin',30,400]]){
+for(const [k,lo,hi] of [['maxHR',120,230],['hrT',90,225],['hrMax',50,800],['hrMin',30,400],['wuH',80,225],['onH',80,225],['ofH',80,225],['cdH',80,225]]){
   $(k).value=cfg[k];
   $(k).onchange=()=>{const v=Math.round(parseFloat($(k).value));if(isFinite(v))cfg[k]=Math.min(hi,Math.max(lo,v));
     cfg.hrT=Math.min(cfg.hrT,cfg.maxHR-5);cfg.hrMin=Math.min(cfg.hrMin,cfg.hrMax);
-    for(const x of ['maxHR','hrT','hrMax','hrMin'])$(x).value=cfg[x];store();apply();ui()};
+    for(const x of ['wuH','onH','ofH','cdH'])cfg[x]=Math.min(cfg[x],cfg.maxHR-5);
+    for(const x of ['maxHR','hrT','hrMax','hrMin','wuH','onH','ofH','cdH'])$(x).value=cfg[x];store();apply();ui()};
 }
 for(const k of ['wuM','wuW','onM','onW','ofM','ofW','cdM','cdW','rep']){$(k).value=cfg[k];$(k).oninput=()=>{const v=parseFloat($(k).value);cfg[k]=isFinite(v)&&v>=0?v:0;store();ui()}}
 $('mpc').checked=cfg.mpc;$('mpc').onchange=()=>{cfg.mpc=$('mpc').checked;hr.x=null;hr.prev=null;store()};
+for(const b of $('ivkind').children)b.onclick=()=>{cfg.ivH=b.dataset.h==='1';hr.w=null;store();ui()};
+$('ramp').checked=cfg.ramp;$('ramp').onchange=()=>{cfg.ramp=$('ramp').checked;store();ui()};
+$('beep').checked=cfg.beep;$('beep').onchange=()=>{cfg.beep=$('beep').checked;store();beep(784,150)};
 $('guard').checked=cfg.guard;$('guard').onchange=()=>{cfg.guard=$('guard').checked;store()};
 
 /* ---------- Export ---------- */
@@ -808,19 +926,19 @@ ${pts}
 </Track></Lap></Activity></Activities></TrainingCenterDatabase>`;
 }
 const nameOf=t=>{const d=new Date(t),z=n=>String(n).padStart(2,'0');return`Kickr_${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}.tcx`};
-async function exportTcx(rec,elapsed,dist){ // true, wenn die Datei übergeben wurde
-  const name=nameOf(rec[0].t),xml=tcx(rec,elapsed,dist);let reason='Teilen wird nicht unterstützt';
+const exportTcx=(rec,elapsed,dist)=>exportFile(nameOf(rec[0].t),tcx(rec,elapsed,dist),'application/vnd.garmin.tcx+xml','Die Fahrt ist im Tab „Fahrten“ gesichert. Öffne sie dort und tippe auf „Für Safari kopieren“.');
+async function exportFile(name,text,mime,hint){ // true, wenn die Datei übergeben wurde
+  let reason='Teilen wird nicht unterstützt';
   if(IOS){
     if(navigator.share)for(const [n,type] of [[name,'application/octet-stream'],[name,'application/xml'],[name+'.txt','text/plain']]){
-      const file=new File([xml],n,{type});
+      const file=new File([text],n,{type});
       if(navigator.canShare&&!navigator.canShare({files:[file]})){reason='Dateityp abgelehnt';continue}
       try{await navigator.share({files:[file]});return true}
       catch(e){if(e&&e.name==='AbortError')return false;reason=detail(e);break}
     }
-    say(`Dieser Browser gibt die Datei nicht weiter (${reason}). Die Fahrt ist im Tab „Fahrten“ gesichert. Öffne sie dort und tippe auf „Für Safari kopieren“.`,true);
-    return false;
+    if(navigator.bluetooth){say(`Dieser Browser gibt die Datei nicht weiter (${reason}). ${hint}`,true);return false}
   }
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([xml],{type:'application/vnd.garmin.tcx+xml'}));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:mime}));
   a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   return true;
 }
@@ -828,8 +946,8 @@ $('save').onclick=()=>exportTcx(rec,elapsed,dist);
 
 /* ---------- Fahrten im Browser sichern ---------- */
 const RIDE='fahrt-',rn=x=>x==null?null:Math.round(x);
-const pack=(rec,elapsed,dist)=>({t0:rec[0].t,el:rn(elapsed),di:rn(dist),pl:usedPlan?1:0,r:rec.map(x=>[rn((x.t-rec[0].t)/1000),x.e,rn(x.p),rn(x.c),x.h||null,x.v==null?null:Math.round(x.v*10)/10,rn(x.d),x.w])});
-const unpack=o=>o.r.map(([t,e,p,c,h,v,d,w])=>({t:o.t0+t*1000,e,p,c,h,v,d,w}));
+const pack=(rec,elapsed,dist)=>({t0:rec[0].t,el:rn(elapsed),di:rn(dist),pl:usedPlan?1:0,op:1,m:cfg.mode,iv:inPlan()?{segs,segI,segT,offset,ivH:cfg.ivH}:null,r:rec.map(x=>[rn((x.t-rec[0].t)/1000),x.e,rn(x.p),rn(x.c),x.h||null,x.v==null?null:Math.round(x.v*10)/10,rn(x.d),x.w,x.t2||null])});
+const unpack=o=>o.r.map(([t,e,p,c,h,v,d,w,t2=null])=>({t:o.t0+t*1000,e,p,c,h,v,d,w,t2}));
 const rideKeys=()=>{try{return Object.keys(localStorage).filter(k=>k.startsWith(RIDE)).sort().reverse()}catch(e){return[]}};
 const readRide=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 function storeRide(key,o){
@@ -846,6 +964,28 @@ function addSum(o,v=sums()){
   v[o.t0]={el:o.el,di:o.di,p:mean(2),h:mean(4),kj:Math.round(o.r.reduce((a,x)=>a+(x[2]||0),0)/1000)};return v;
 }
 let keptN=0;
+function closeRide(k){const o=readRide(k);if(o&&o.op){o.op=0;try{localStorage.setItem(k,JSON.stringify(o))}catch(e){}}}
+function openEnd(){ // letzte Fahrt, falls sie vor höchstens 3 Stunden ohne „Neue Fahrt“ endete
+  if(rec.length||run)return null;
+  const k=rideKeys()[0],o=k&&readRide(k);
+  return o&&o.op&&Array.isArray(o.r)&&o.r.length&&now()-(o.t0+o.r[o.r.length-1][0]*1000)<3*3600e3?o:null;
+}
+let resumeSeen={at:0,o:null};
+function resumeUi(){
+  if(rec.length||run){$('resume').hidden=true;return}
+  if(now()-resumeSeen.at>5000)resumeSeen={at:now(),o:openEnd()};
+  const o=resumeSeen.o;$('resume').hidden=!o;
+  if(o)$('resume').textContent=`Fahrt von ${hour(o.t0)} Uhr fortsetzen (${fmt(o.el)})`;
+}
+$('resume').onclick=()=>{
+  const o=openEnd();resumeSeen.at=0;if(!o){ui();return}
+  rec=unpack(o);elapsed=Math.max(o.el,rec[rec.length-1].e);dist=o.di;lastSample=rec[rec.length-1].e;keptN=rec.length;saved=true;usedPlan=!!o.pl;
+  if(['manual','interval','hr'].includes(o.m))cfg.mode=o.m;
+  if(o.iv&&Array.isArray(o.iv.segs)&&o.iv.segs[o.iv.segI]){({segs,segI,segT,offset}=o.iv);cfg.ivH=!!o.iv.ivH}
+  else if(cfg.mode==='interval')cfg.mode='manual';
+  if(hrMode())hr.w=rec[rec.length-1].w;
+  say(trainer?'Fahrt geladen. Mit „Weiter“ geht es an derselben Stelle weiter.':'Fahrt geladen. Verbinde den Kickr und tippe auf „Weiter“.');ui();
+};
 function keep(){
   if(rec.length<30||rec.length===keptN||(trainer&&trainer.kind==='demo'))return;
   try{const o=pack(rec,elapsed,dist);if(storeRide(RIDE+rec[0].t,o)){setSums(addSum(o));keptN=rec.length;saved=true}}catch(e){}
@@ -864,17 +1004,122 @@ async function copyLink(o){
     prompt('Bitte alles markieren und kopieren, dann in Safari öffnen:',await link);
   }
 }
+/* ---------- Pulsmodell aus den eigenen Fahrten lernen ----------
+   Sucht K und tau, die den Puls 1 und 2 Minuten voraus am besten vorhersagen. Es zählen nur Stellen,
+   an denen sich durch einen Leistungswechsel wirklich etwas tun muss, sonst lernt man nur Rauschen. */
+function fitModel(list){ // list: [{p:[],h:[],ok:[]}] im Sekundentakt
+  const lag=(u,tau)=>{const a=Math.exp(-1/tau),o=new Float32Array(u.length);let y=u[0];for(let i=0;i<u.length;i++){y=a*y+(1-a)*u[Math.max(0,i-5)];o[i]=y}return o};
+  const pts=[];
+  for(const r of list){
+    const x=lag(r.p,40),n=r.p.length,bad=new Int32Array(n+1);for(let i=0;i<n;i++)bad[i+1]=bad[i]+(r.ok[i]?0:1);
+    for(const H of [60,120])for(let i=120;i+H<n;i+=10)if(bad[i+H+1]===bad[i-120]&&Math.abs(x[i+H]-x[i])*.25>=2.5)pts.push([r,i,H]);
+  }
+  const cost=(K,tau)=>{
+    let s=0;
+    for(const r of list){
+      if(!pts.some(p=>p[0]===r))continue;
+      const x=lag(r.p,tau),d=new Float32Array(x.length),a=Math.exp(-1/20);let y=r.h[0]-K*x[0];
+      for(let i=0;i<x.length;i++){y=a*y+(1-a)*(r.h[i]-K*x[i]);d[i]=y}
+      for(const p of pts)if(p[0]===r){const e=d[p[1]]+K*x[p[1]+p[2]]-r.h[p[1]+p[2]];s+=Math.min(e*e,100)}
+    }
+    return s+120*(Math.log(K/.25)**2/.25+Math.log(tau/40)**2/.35); // hält das Ergebnis bei wenig Daten nahe am Startwert
+  };
+  if(pts.length<60)return{n:pts.length,K:.25,tau:40,own:false};
+  const base=cost(.25,40);let best=[base,.25,40];
+  for(let K=.18;K<=.501;K+=.02)for(const tau of [20,25,30,35,40,50,60,75,90]){const c=cost(K,tau);if(c<best[0])best=[c,K,tau]}
+  return best[0]<.97*base?{n:pts.length,K:Math.round(best[1]*100)/100,tau:best[2],own:true}:{n:pts.length,K:.25,tau:40,own:true};
+}
+function fitInput(o){
+  const a=unpack(o);if(a.length<600)return null;
+  const n=a[a.length-1].e-a[0].e+1;if(n>6*3600)return null;
+  const p=new Float32Array(n),h=new Float32Array(n),ok=new Uint8Array(n);let j=0;
+  for(let i=0;i<n;i++){
+    while(j<a.length-1&&a[j+1].e-a[0].e<=i)j++;
+    p[i]=a[j].p||0;h[i]=a[j].h||0;ok[i]=a[j].h>40&&a[j].p!=null&&i-(a[j].e-a[0].e)<=5?1:0;
+  }
+  return{p,h,ok};
+}
+function modelUi(m){
+  $('mtext').textContent=`Pulsmodell: ${String(MPC.K).replace('.',',')} Schläge pro Watt, Zeitkonstante ${MPC.tau} s. `+(m&&m.own?'Aus deinen Fahrten gelernt.':'Startwerte. Nach Fahrten mit wechselnder Leistung lernt die App deine eigenen.');
+}
+function learn(){
+  if(run)return;
+  let m=null;
+  try{m=fitModel(rideKeys().slice(0,12).map(readRide).filter(o=>o&&Array.isArray(o.r)&&o.r.length).map(fitInput).filter(Boolean));MPC.K=m.K;MPC.tau=m.tau;model=null}catch(e){}
+  modelUi(m);
+}
+let learnT=0;
+function learnSoon(){clearTimeout(learnT);learnT=setTimeout(learn,1500)}
+modelUi(null);learnSoon();
+
+/* ---------- Sicherung und Import ---------- */
+const goodRide=o=>{const num=x=>x===null||Number.isFinite(x);
+  return!!o&&Number.isFinite(o.t0)&&Number.isFinite(o.el)&&Number.isFinite(o.di)&&Array.isArray(o.r)&&o.r.length>0&&o.r.every(x=>Array.isArray(x)&&(x.length===8||x.length===9)&&x.every(num))};
+function parseTcx(text){
+  const x=new DOMParser().parseFromString(text.trim(),'application/xml');if(x.getElementsByTagName('parsererror').length)throw new Error('keine gültige TCX-Datei');
+  const val=(e,n)=>{const q=e.getElementsByTagNameNS('*',n)[0];const v=q?parseFloat(q.textContent):NaN;return isFinite(v)?v:null};
+  const a=[];let e=0,last=null;
+  for(const q of x.getElementsByTagNameNS('*','Trackpoint')){
+    const tn=q.getElementsByTagNameNS('*','Time')[0],t=tn?Date.parse(tn.textContent):NaN;if(!isFinite(t)||(last!==null&&t<=last))continue;
+    const dt=last===null?0:(t-last)/1000;e+=dt>10?1:dt;last=t; // längere Sprünge sind Pausen
+    if(a.length&&Math.floor(e)<=a[a.length-1].e)continue;
+    const v=val(q,'Speed'),h=val(q,'HeartRateBpm');
+    a.push({t,e:Math.floor(e),p:val(q,'Watts'),c:val(q,'Cadence'),h,v:v==null?null:v*3.6,d:val(q,'DistanceMeters'),w:null});
+  }
+  if(a.length<30)throw new Error('keine Messwerte gefunden');
+  for(let i=1;i<a.length;i++)if(a[i].p!==null&&a[i].p<5&&a[i].c>50&&a[i-1].p>20){let j=i;while(j<a.length&&a[j].p!==null&&a[j].p<5)j++;if(j-i<=6&&j<a.length)for(;i<j;i++)a[i].p=a[i-1].p;else i=j}
+  let d=0;for(const p of a)p.d=d=p.d==null?d:p.d;
+  const o=pack(a,a[a.length-1].e+1,d);o.op=0;o.pl=0;o.iv=null;o.m='manual';return o;
+}
+function importText(text){ // gibt die Zahl neuer Fahrten zurück
+  let list;
+  if(/^\s*[{[]/.test(text)){const j=JSON.parse(text);list=Array.isArray(j.fahrten)?j.fahrten:[j];
+    const v=sums();for(const[t,x]of Object.entries(j.verlauf||{}))if(!v[t]&&Number.isFinite(+t)&&x&&['el','di','kj'].every(k=>Number.isFinite(x[k]))&&['p','h'].every(k=>x[k]===null||Number.isFinite(x[k])))v[t]={el:x.el,di:x.di,kj:x.kj,p:x.p,h:x.h};setSums(v)}
+  else list=[parseTcx(text)];
+  if(!list.every(goodRide))throw new Error('Datei nicht lesbar');
+  let n=0;
+  for(const o of list.sort((a,b)=>a.t0-b.t0)){
+    const near=rideKeys().find(k=>Math.abs(+k.slice(RIDE.length)-o.t0)<60000);
+    if(near)continue;
+    const oldest=rideKeys();o.op=0;setSums(addSum(o)); // volle Liste: ältere Fahrten nur als Zusammenfassung
+    if(oldest.length<30||+oldest[oldest.length-1].slice(RIDE.length)<o.t0)storeRide(RIDE+o.t0,o);
+    n++;
+  }
+  return n;
+}
+function imported(n){openRide=null;rides();learnSoon();say(n?`${n} ${n===1?'Fahrt':'Fahrten'} übernommen.`:'Nichts Neues dabei, diese Fahrten sind schon da.')}
+$('file').onchange=async()=>{
+  let n=0;const bad=[];
+  for(const x of $('file').files)try{n+=importText(await x.text())}catch(e){bad.push(`${x.name}: ${why(e)}`)}
+  $('file').value='';imported(n);if(bad.length)say((n?`${n} ${n===1?'Fahrt':'Fahrten'} übernommen. `:'')+'Nicht gelesen: '+bad.join('. '),true);
+};
+const backupText=()=>JSON.stringify({app:'kickr-ergo',version:1,verlauf:sums(),fahrten:rideKeys().map(readRide).filter(goodRide)});
+function backupUi(show){
+  const el=$('backup');el.innerHTML='';if(!show)return;
+  const bar=node('div','bar'),btn=(l,fn)=>{const b=node('button','',l);b.onclick=fn;bar.append(b)};
+  const h=node('h2','','Sichern und importieren');h.style.cssText='font-size:19px;margin:10px 0 8px';
+  if(rideKeys().length){
+    btn('Alle Fahrten sichern',()=>exportFile('Kickr_Sicherung.json',backupText(),'application/json','Tippe auf „Alle kopieren“ und füge den Text in Safari unter „Einfügen“ ein.'));
+    if(IOS)btn('Alle kopieren',async()=>{try{await navigator.clipboard.writeText(backupText());say('Alle Fahrten kopiert. Öffne diese Seite in Safari, Tab „Fahrten“, und tippe dort auf „Einfügen“.')}catch(e){say('Kopieren nicht möglich: '+why(e),true)}});
+  }
+  btn('Datei importieren',()=>$('file').click());
+  btn('Einfügen',async()=>{let t;try{t=await navigator.clipboard.readText()}catch(e){say('Die Zwischenablage ist gesperrt: '+why(e),true);return}
+    try{imported(importText(t))}catch(e){say('In der Zwischenablage liegen keine Fahrten.',true)}});
+  const p=node('p','lab','Importieren kannst du eine Sicherung dieser App oder TCX-Dateien, zum Beispiel aus Strava oder Garmin.');p.style.marginTop='8px';
+  el.append(h,bar,p);
+}
 const day=t=>new Date(t).toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'long',...(new Date(t).getFullYear()===new Date().getFullYear()?{}:{year:'numeric'})});
 const hour=t=>new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
 const km=m=>(m/1000).toFixed(1).replace('.',',')+' km';
 const node=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 let openRide=null;
 function rides(){
-  const list=$('list'),detail=$('detail');list.innerHTML=detail.innerHTML='';
+  const list=$('list'),detail=$('detail');list.innerHTML=detail.innerHTML='';backupUi(openRide===null);
   const v=sums();let add=false; // ältere Fahrten ohne Zusammenfassung ergänzen
   for(const k of rideKeys())if(!v[k.slice(RIDE.length)]){const o=readRide(k);if(o&&Array.isArray(o.r)&&o.r.length){addSum(o,v);add=true}}
   if(add)setSums(v);
-  if(openRide!==null&&v[openRide])return showRide(openRide,v[openRide]);
+  if(openRide!==null&&!v[openRide]){openRide=null;backupUi(true)}
+  if(openRide!==null)return showRide(openRide,v[openRide]);
   openRide=null;
   const ts=Object.keys(v).map(Number).filter(t=>!(run&&rec.length&&rec[0].t===t)).sort((a,b)=>b-a);
   list.append(node('h2','','Fahrten'));
@@ -921,9 +1166,8 @@ async function importLink(){ // Fahrt aus einem kopierten Link übernehmen
   try{
     const u=Uint8Array.from(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
     const o=JSON.parse(new TextDecoder().decode(await through(u,DecompressionStream,'deflate-raw')));
-    const num=x=>x===null||Number.isFinite(x);
-    if(!Number.isFinite(o.t0)||!Number.isFinite(o.el)||!Number.isFinite(o.di)||!Array.isArray(o.r)||!o.r.length||!o.r.every(x=>Array.isArray(x)&&x.length===8&&x.every(num)))throw 0;
-    storeRide(RIDE+o.t0,o);setSums(addSum(o));openRide=o.t0;history.replaceState(null,'',location.pathname+location.search);
+    if(!goodRide(o))throw 0;
+    o.op=0;storeRide(RIDE+o.t0,o);setSums(addSum(o));openRide=o.t0;history.replaceState(null,'',location.pathname+location.search);
     showTab('rides');say('Fahrt übernommen. Tippe unten auf „TCX sichern“.');
   }catch(e){say('Der Link enthält keine lesbare Fahrt. Bitte noch einmal vollständig kopieren.',true)}
 }
