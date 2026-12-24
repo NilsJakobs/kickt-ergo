@@ -24,13 +24,12 @@ button:disabled{opacity:.45;cursor:default}
 #links{color:var(--dim);font-size:15px}
 #links b{color:var(--text);font-weight:600}
 #links .off{color:var(--warn)}
-body:not(.riding) #links,body:not(.riding) #more{display:none}
-body.riding:not(.more) .setup,body.riding .idle{display:none}
+body.riding .idle{display:none}
 main>*{min-width:0}
 main{grid-template-columns:minmax(0,1fr)}
 #vt.long{font-size:clamp(16px,5.4vw,40px);line-height:1.6}
 #segleft{white-space:nowrap}
-@media(min-width:560px){body.riding .vals b:not(.long){font-size:58px}}
+@media(min-width:560px) and (min-height:521px){body.riding .vals b:not(.long){font-size:58px}}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .two button[aria-pressed=true]{background:var(--text);color:var(--bg);border-color:var(--text);font-weight:650}
 #msg{color:var(--dim);min-height:1.4em}
@@ -61,7 +60,25 @@ input[type=number]{width:100%;min-height:46px;background:var(--panel);border:1px
 #sum{color:var(--dim)}
 .modes button{padding:4px}
 .one{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center}
-body[data-tab=rides] main>:not(#rides),body[data-tab=drive] #rides{display:none}
+body[data-tab=rides] main>:not(#rides),body:not([data-tab=rides]) #rides,body[data-tab=drive] .live,body[data-tab=live] .setup{display:none}
+#go2{min-height:58px;font-size:19px}
+#zone{height:8px;border-radius:4px;background:var(--panel);position:relative;overflow:hidden}
+#zone i{position:absolute;inset:0 auto 0 0;border-radius:4px}
+.vals.small{border-top:0;padding-top:0}
+.vals.small b,body.riding .vals.small b:not(.long){font-size:clamp(14px,4.5vw,30px)}
+@media(orientation:landscape) and (max-height:520px){
+  body[data-tab=live] main{max-width:none;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:20px;align-items:start}
+  body[data-tab=live] #cv{grid-column:2;grid-row:1/span 6}
+  body[data-tab=live] main>:not(#cv):not(#report){grid-column:1}
+  body[data-tab=live] #report{grid-column:1/-1}
+  body[data-tab=live] main{row-gap:8px;padding-top:6px}
+  body[data-tab=live] #links,body[data-tab=live] #msg:not(.err){display:none}
+  body[data-tab=live] .big b{font-size:60px}
+  body[data-tab=live] .target button{min-height:50px}
+  body[data-tab=live] .vals{padding:6px 0}
+  body[data-tab=live] .vals b,body.riding[data-tab=live] .vals b:not(.long){font-size:28px}
+  body[data-tab=live] .vals.small b{font-size:17px!important}
+}
 #rides{display:grid;gap:14px}
 #rides h2{font-size:22px}
 #rmsg:empty{display:none}
@@ -73,8 +90,8 @@ body[data-tab=rides] main>:not(#rides),body[data-tab=drive] #rides{display:none}
 .ride .lab{text-align:left}
 #detail{display:grid;gap:14px}
 nav{position:fixed;inset:auto 0 0;background:var(--bg);border-top:1px solid var(--line);padding:8px 16px calc(8px + env(safe-area-inset-bottom))}
-nav div{max-width:728px;margin:auto;display:grid;grid-template-columns:1fr 1fr;gap:8px}
-nav button{background:none;border-color:transparent;color:var(--dim)}
+nav div{max-width:728px;margin:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+nav button{padding:8px 4px;background:none;border-color:transparent;color:var(--dim)}
 nav button[aria-current=page]{background:var(--panel);color:var(--text);font-weight:650}
 #report{display:grid;gap:14px;border-top:1px solid var(--line);padding-top:14px}
 #report h2{font-size:19px}
@@ -98,40 +115,47 @@ nav button[aria-current=page]{background:var(--panel);color:var(--text);font-wei
   </div>
   <p id="msg" role="status">Noch nicht verbunden. Kickr einstecken und kurz antreten.</p>
 
-  <p id="links"></p>
+  <p id="links" class="live"></p>
 
-  <div class="target">
+  <div class="target live">
     <div class="col"><button data-d="-5" aria-label="5 Watt weniger">−5</button><button data-d="-25" aria-label="25 Watt weniger">−25</button></div>
     <div class="big"><span class="lab" id="tlab">Ziel</span><b id="tgt">150</b><span class="lab" id="tunit">Watt</span></div>
     <div class="col"><button data-d="5" aria-label="5 Watt mehr">+5</button><button data-d="25" aria-label="25 Watt mehr">+25</button></div>
   </div>
 
-  <div id="seg" hidden><span id="segname"></span><span id="segleft"></span></div>
+  <div id="seg" class="live" hidden><span id="segname"></span><span id="segleft"></span></div>
 
-  <div class="vals">
+  <div class="vals live">
     <div class="p"><b id="vp">–</b><span class="lab">Watt (3 s)</span></div>
     <div><b id="vc">–</b><span class="lab">U/min</span></div>
     <div><b id="vh">–</b><span class="lab">Puls</span></div>
     <div><b id="vt">0:00</b><span class="lab">Zeit</span></div>
   </div>
 
-  <canvas id="cv" role="img" aria-label="Verlauf von Leistung und Puls"></canvas>
 
-  <div class="bar">
+  <div class="bar live">
     <button id="go" class="primary" disabled>Start</button>
     <button id="skip" hidden>Nächster Abschnitt</button>
-    <button id="more">Einstellungen</button>
     <button id="save" class="idle" disabled>TCX speichern</button>
     <button id="reset" class="idle" disabled>Neue Fahrt</button>
   </div>
-  <p id="sum"></p>
-  <section id="report" hidden></section>
+  <div id="zone" class="live" role="img" aria-label="Puls im Verhältnis zum Maximalpuls"><i></i></div>
+  <div class="vals small live">
+    <div><b id="va">–</b><span class="lab">Schnitt Watt</span></div>
+    <div><b id="vb">–</b><span class="lab">Schnitt Puls</span></div>
+    <div><b id="vz">–</b><span class="lab">Pulszone</span></div>
+    <div><b id="vd">0,0</b><span class="lab">Kilometer</span></div>
+  </div>
+  <canvas id="cv" class="live" role="img" aria-label="Verlauf von Leistung und Puls"></canvas>
+  <p id="sum" class="live"></p>
+  <section id="report" class="live" hidden></section>
 
   <div class="modes setup" id="modes">
     <button data-m="manual" aria-pressed="true">Feste Leistung</button>
     <button data-m="interval" aria-pressed="false">Intervalle</button>
     <button data-m="hr" aria-pressed="false">Nach Puls</button>
   </div>
+  <label class="one setup" id="wattl"><span>Leistung in Watt</span><input type="number" id="wattin" min="0" max="800" step="5" inputmode="numeric"></label>
   <div class="presets setup" id="presets"></div>
   <fieldset id="iv" class="setup" hidden>
     <div class="two" id="ivkind"><button type="button" data-h="0">Vorgabe in Watt</button><button type="button" data-h="1">Vorgabe als Puls</button></div>
@@ -151,6 +175,7 @@ nav button[aria-current=page]{background:var(--panel);color:var(--text);font-wei
     <p class="lab">Die App passt die Watt alle 10 Sekunden an. Bis der Ziel-Puls erreicht ist, dauert es einige Minuten.</p>
     <p class="lab" id="mtext"></p>
   </fieldset>
+  <button id="go2" class="primary setup" disabled>Training starten</button>
   <label class="one setup"><span>Dein Maximalpuls, für die Zonen</span><input type="number" id="maxHR" min="120" max="230" inputmode="numeric"></label>
   <label class="check setup"><input type="checkbox" id="beep"><span>Töne: Countdown vor jedem Intervallwechsel und Warnton, wenn Puls oder Kickr ausfallen.</span></label>
   <label class="check setup"><input type="checkbox" id="guard"><span>Entlasten bei niedriger Trittfrequenz: unter 45 U/min halbiert sich das Ziel, ab 60 U/min gilt es wieder voll.</span></label>
@@ -165,12 +190,12 @@ nav button[aria-current=page]{background:var(--panel);color:var(--text);font-wei
     <input type="file" id="file" multiple hidden>
   </section>
 </main>
-<nav aria-label="Bereiche"><div><button data-tab="drive" aria-current="page">Fahren</button><button data-tab="rides">Fahrten</button></div></nav>
+<nav aria-label="Bereiche"><div><button data-tab="drive" aria-current="page">Training</button><button data-tab="live">Live</button><button data-tab="rides">Fahrten</button></div></nav>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=12;
+const VER=13;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -731,6 +756,7 @@ function start(auto){
   if(cfg.mode==='interval'&&elapsed===0){segs=plan();segI=0;segT=0;offset=0;if(!segs.length){say('Bitte mindestens einen Abschnitt mit Minuten eintragen.',true);return}usedPlan=true}
   if($('msg').className)say('Fahrt läuft.');
   run=true;last=now();low=false;lowAt=0;wake();apply();ui();
+  if(auto!==true&&tab!=='live')showTab('live');
 }
 function pause(){if(!run)return;run=false;keep();low=false;if(lock)lock.release().catch(()=>{});apply();ui()}
 $('go').onclick=()=>run?pause():start();
@@ -743,7 +769,7 @@ $('skip').onclick=()=>{if(segs.length)nextSeg()};
 $('reset').onclick=()=>{
   if(!saved&&!$('reset').dataset.sure){$('reset').dataset.sure=1;$('reset').textContent='Wirklich verwerfen?';setTimeout(()=>{delete $('reset').dataset.sure;$('reset').textContent='Neue Fahrt'},4000);return}
   delete $('reset').dataset.sure;$('reset').textContent='Neue Fahrt';
-  pause();keep();if(rec.length)closeRide(RIDE+rec[0].t);resumeSeen.at=0;learnSoon();keptN=0;elapsed=0;rec=[];lastSample=-1;dist=0;segs=[];segI=0;segT=0;offset=0;saved=true;usedPlan=false;hr.w=null;hr.alarm='';store();ui();
+  pause();keep();if(rec.length)closeRide(RIDE+rec[0].t);resumeSeen.at=0;learnSoon();if(tab==='live')showTab('drive');keptN=0;elapsed=0;rec=[];lastSample=-1;dist=0;segs=[];segI=0;segT=0;offset=0;saved=true;usedPlan=false;hr.w=null;hr.alarm='';store();ui();
 };
 function tick(){ // läuft per Timer und bei jedem Messwert, damit es auch im Hintergrund weitergeht
   const n=now();
@@ -770,14 +796,16 @@ function tick(){ // läuft per Timer und bei jedem Messwert, damit es auch im Hi
 const hist=[];
 
 /* ---------- Oberfläche ---------- */
-$('more').onclick=()=>{document.body.classList.toggle('more');ui()};
+$('go2').onclick=()=>{if(run||elapsed)showTab('live');else start()};
+$('wattin').onchange=()=>{const v=parseFloat($('wattin').value);if(isFinite(v)){cfg.watt=clamp(v);store();apply()}ui()};
 function linksUi(){
   const x=(n,up,want)=>up?`${n} <b>verbunden</b>`:want?`<span class="off">${n} wird gesucht</span>`:'';
-  $('links').innerHTML=[x('Kickr',trainer,true),x('Puls',belt.up||(trainer&&trainer.kind==='demo'),belt.want),x('Zwift Ride',zr.up,zr.want)].filter(Boolean).join(', ');
+  $('links').innerHTML=[x('Kickr',trainer,!!device&&!userClosed),x('Puls',belt.up||(trainer&&trainer.kind==='demo'),belt.want),x('Zwift Ride',zr.up,zr.want)].filter(Boolean).join(', ')||'Noch nichts verbunden. Das geht im Tab „Training“.';
 }
 function ui(){
-  document.body.classList.toggle('riding',run);if(!run)document.body.classList.remove('more');
-  $('more').textContent=document.body.classList.contains('more')?'Einstellungen ausblenden':'Einstellungen';resumeUi();
+  document.body.classList.toggle('riding',run);resumeUi();linksUi();
+  $('go2').disabled=!trainer&&!elapsed;$('go2').textContent=run?'Zur laufenden Fahrt':elapsed?'Zur angehaltenen Fahrt':'Training starten';
+  $('wattl').hidden=cfg.mode!=='manual';if(document.activeElement!==$('wattin'))$('wattin').value=cfg.watt;
   $('conn').textContent=trainer?(trainer.kind==='demo'?'Demo beenden':'Kickr trennen'):'Kickr verbinden';
   $('conn').classList.toggle('primary',!trainer);
   $('demo').hidden=!!trainer;recallUi();
@@ -798,8 +826,8 @@ function ui(){
   draw();
 }
 function draw(){
-  document.querySelector('nav button').textContent=run&&tab==='rides'?`Fahrt läuft, ${fmt(Math.floor(elapsed))}`:'Fahren';
-  if(tab!=='drive')return;
+  document.querySelector('nav [data-tab=live]').textContent=run&&tab!=='live'?`Live ${fmt(Math.floor(elapsed))}`:'Live';
+  if(tab!=='live')return;
   if(run)linksUi();
   if(hrMode()){$('tgt').textContent=Math.round(goal());$('tunit').textContent=`Schläge/min, gerade ${low?Math.round(target()/2):target()} Watt`}else{$('tunit').textContent='Watt';$('tgt').textContent=cfg.mode==='interval'&&!segs.length?clamp((plan()[0]||{a:0}).a):target()}
   $('tlab').textContent=hrMode()?(hr.alarm||(low?'Ziel-Puls (Watt gerade halbiert)':inPlan()&&offset?`Ziel-Puls (${offset>0?'+':'−'}${Math.abs(offset)} zum Plan)`:'Ziel-Puls')):low?'Ziel (gerade halbiert)':cfg.mode==='interval'&&offset?`Ziel (${offset>0?'+':'−'}${Math.abs(offset)} W zum Plan)`:'Ziel';
@@ -808,9 +836,14 @@ function draw(){
   $('vh').textContent=live.h||'–';
   $('vt').textContent=fmt(Math.floor(elapsed));$('vt').className=elapsed>=3600?'long':'';
   if(segs.length){$('segname').textContent=segs[segI].n+(segs[segI+1]?`, danach ${hrMode()?'Puls '+(segs[segI+1].h+offset):segs[segI+1].a+offset+' W'}`:'');$('segleft').textContent='noch '+fmt(Math.ceil(segs[segI].d-segT))}
+  const zi=live.h?zoneOf(live.h):null,zb=$('zone').firstElementChild;
+  $('vz').textContent=zi===null?'–':ZN[zi];zb.style.width=live.h?Math.min(100,live.h/cfg.maxHR*100)+'%':'0';if(zi!==null)zb.style.background=ZC[zi];
+  $('vd').textContent=(dist/1000).toFixed(1).replace('.',',');
+  const hs=rec.filter(r=>r.h);$('vb').textContent=hs.length?Math.round(hs.reduce((a,r)=>a+r.h,0)/hs.length):'–';$('va').textContent='–';
   if(rec.length){
     const ps=rec.filter(r=>r.p!=null).map(r=>r.p),sum=ps.reduce((a,b)=>a+b,0);
-    $('sum').textContent=ps.length?`Schnitt ${Math.round(sum/ps.length)} W, Maximum ${Math.max(0,...ps.slice(-20000))} W, Arbeit ${Math.round(sum/1000)} kJ, ${(dist/1000).toFixed(1).replace('.',',')} km`:'';
+    if(ps.length)$('va').textContent=Math.round(sum/ps.length);
+    $('sum').textContent=ps.length?`Maximum ${ps.reduce((a,b)=>Math.max(a,b),0)} W, Arbeit ${Math.round(sum/1000)} kJ`:'';
   }else $('sum').textContent='';
   chart();
 }
@@ -903,7 +936,7 @@ function bump(d){
   apply();draw();
 }
 document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>bump(+b.dataset.d));
-[100,125,150,175,200,250].forEach(w=>{const b=document.createElement('button');b.textContent=w+' W';b.onclick=()=>{cfg.watt=clamp(w);store();apply();draw()};$('presets').append(b)});
+[100,125,150,175,200,250].forEach(w=>{const b=document.createElement('button');b.textContent=w+' W';b.onclick=()=>{cfg.watt=clamp(w);store();apply();ui()};$('presets').append(b)});
 for(const b of $('modes').children)b.onclick=()=>{
   if(b.dataset.m==='interval'&&elapsed){say('Für Intervalle bitte zuerst „Neue Fahrt“ wählen.',true);return}
   const m=b.dataset.m;if(m===cfg.mode)return;
@@ -1004,7 +1037,7 @@ $('resume').onclick=()=>{
   if(o.iv&&Array.isArray(o.iv.segs)&&o.iv.segs[o.iv.segI]){({segs,segI,segT,offset}=o.iv);cfg.ivH=!!o.iv.ivH}
   else if(cfg.mode==='interval')cfg.mode='manual';
   if(hrMode())hr.w=rec[rec.length-1].w;
-  say(trainer?'Fahrt geladen. Mit „Weiter“ geht es an derselben Stelle weiter.':'Fahrt geladen. Verbinde den Kickr und tippe auf „Weiter“.');ui();
+  say(trainer?'Fahrt geladen. Mit „Weiter“ geht es an derselben Stelle weiter.':'Fahrt geladen. Verbinde den Kickr, dann geht es im Tab „Live“ mit „Weiter“ los.');ui();showTab(trainer?'live':'drive');
 };
 function keep(){
   if(rec.length<30||rec.length===keptN||(trainer&&trainer.kind==='demo'))return;
@@ -1177,7 +1210,7 @@ function showRide(t,x){
 function showTab(n){
   tab=n;document.body.dataset.tab=n;$('rmsg').textContent='';
   for(const b of document.querySelectorAll('nav button'))b.dataset.tab===n?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
-  if(n==='rides'){keep();rides()}else draw();
+  if(n==='rides'){keep();rides()}else ui();
   scrollTo(0,0);
 }
 for(const b of document.querySelectorAll('nav button'))b.onclick=()=>{if(b.dataset.tab==='rides')openRide=null;showTab(b.dataset.tab)};
