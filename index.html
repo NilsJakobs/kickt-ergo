@@ -57,7 +57,6 @@ input[type=number]{width:100%;min-height:46px;background:var(--panel);border:1px
 #seg{display:flex;justify-content:space-between;gap:10px;font-size:19px;font-weight:600}
 .check{display:flex;gap:10px;align-items:flex-start;color:var(--dim)}
 .check input{width:22px;height:22px;flex:none;accent-color:var(--target)}
-#sum{color:var(--dim)}
 .modes button{padding:4px}
 .one{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center}
 body[data-tab=rides] main>:not(#rides),body:not([data-tab=rides]) #rides,body[data-tab=drive] .live,body[data-tab=live] .setup{display:none}
@@ -80,6 +79,7 @@ body[data-tab=rides] main>:not(#rides),body:not([data-tab=rides]) #rides,body[da
   body[data-tab=live] .vals.small{grid-template-columns:repeat(6,minmax(0,1fr));column-gap:4px}
   body[data-tab=live] .vals.small b{font-size:14px!important}
   body[data-tab=live] .vals.small .lab{font-size:11px;white-space:nowrap}
+  body[data-tab=live] .vals.small .wide{display:none}
 }
 #rides{display:grid;gap:14px}
 #rides h2{font-size:22px}
@@ -145,13 +145,15 @@ nav button[aria-current=page]{background:var(--panel);color:var(--text);font-wei
   <div class="vals small live">
     <div><b id="va">–</b><span class="lab">Schnitt Watt</span></div>
     <div><b id="vn">–</b><span class="lab">NP Watt</span></div>
-    <div><b id="vm">–</b><span class="lab">Max Watt</span></div>
+    <div class=wide><b id="vm">–</b><span class="lab">Max Watt</span></div>
+    <div><b id="vi">–</b><span class="lab">IF</span></div>
+    <div><b id="vs">–</b><span class="lab">TSS</span></div>
+    <div class=wide><b id="vk">–</b><span class="lab">Arbeit kJ</span></div>
     <div><b id="vb">–</b><span class="lab">Schnitt Puls</span></div>
     <div><b id="vz">–</b><span class="lab">Pulszone</span></div>
-    <div><b id="vd">0,0</b><span class="lab">Kilometer</span></div>
+    <div class=wide><b id="vd">–</b><span class="lab">Kilometer</span></div>
   </div>
   <canvas id="cv" class="live" role="img" aria-label="Verlauf von Leistung und Puls"></canvas>
-  <p id="sum" class="live"></p>
   <section id="report" class="live" hidden></section>
 
   <div class="modes setup" id="modes">
@@ -180,6 +182,7 @@ nav button[aria-current=page]{background:var(--panel);color:var(--text);font-wei
     <p class="lab" id="mtext"></p>
   </fieldset>
   <button id="go2" class="primary setup" disabled>Training starten</button>
+  <label class="one setup"><span>Deine FTP in Watt, für Intensität und Belastung</span><input type="number" id="ftp" min="50" max="600" inputmode="numeric"></label>
   <label class="one setup"><span>Dein Maximalpuls, für die Zonen</span><input type="number" id="maxHR" min="120" max="230" inputmode="numeric"></label>
   <label class="check setup"><input type="checkbox" id="beep"><span>Töne: Countdown vor jedem Intervallwechsel und Warnton, wenn Puls oder Kickr ausfallen.</span></label>
   <label class="check setup"><input type="checkbox" id="guard"><span>Entlasten bei niedriger Trittfrequenz: unter 45 U/min halbiert sich das Ziel, ab 60 U/min gilt es wieder voll.</span></label>
@@ -199,7 +202,7 @@ nav button[aria-current=page]{background:var(--panel);color:var(--text);font-wei
 "use strict";
 const $=id=>document.getElementById(id);
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=14;
+const VER=15;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -263,7 +266,7 @@ const limit=(p,ms)=>{let t;return Promise.race([p,new Promise((_,no)=>t=setTimeo
 const fmt=s=>{s=Math.max(0,Math.round(s));const h=s/3600|0,m=(s%3600)/60|0,x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
 
 /* ---------- Einstellungen ---------- */
-const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true};
+const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261};
 let cfg={...DEF};
 try{cfg={...DEF,...JSON.parse(localStorage.getItem('kickr-ergo')||'{}')}}catch(e){}
 const store=()=>{try{localStorage.setItem('kickr-ergo',JSON.stringify(cfg))}catch(e){}};
@@ -843,12 +846,12 @@ function draw(){
   const zi=live.h?zoneOf(live.h):null,zb=$('zone').firstElementChild;
   $('vz').textContent=zi===null?'–':ZN[zi];zb.style.width=live.h?Math.min(100,live.h/cfg.maxHR*100)+'%':'0';if(zi!==null)zb.style.background=ZC[zi];
   $('vd').textContent=(dist/1000).toFixed(1).replace('.',',');
-  const hs=rec.filter(r=>r.h);$('vb').textContent=hs.length?Math.round(hs.reduce((a,r)=>a+r.h,0)/hs.length):'–';$('va').textContent=$('vn').textContent=$('vm').textContent='–';
+  const hs=rec.filter(r=>r.h);$('vb').textContent=hs.length?Math.round(hs.reduce((a,r)=>a+r.h,0)/hs.length):'–';for(const k of ['va','vn','vm','vi','vs','vk'])$(k).textContent='–';
   if(rec.length){
     const ps=rec.filter(r=>r.p!=null).map(r=>r.p),sum=ps.reduce((a,b)=>a+b,0);
-    if(ps.length){$('va').textContent=Math.round(sum/ps.length);const np=npOf(ps);$('vn').textContent=np===null?'–':Math.round(np);$('vm').textContent=ps.reduce((a,b)=>Math.max(a,b),0)}
-    $('sum').textContent=ps.length?`Arbeit ${Math.round(sum/1000)} kJ`:'';
-  }else $('sum').textContent='';
+    if(ps.length){$('va').textContent=Math.round(sum/ps.length);const np=npOf(ps);$('vn').textContent=np===null?'–':Math.round(np);$('vm').textContent=ps.reduce((a,b)=>Math.max(a,b),0);
+      const l=loadOf(np,ps.length,cfg.ftp);if(l){$('vi').textContent=dec(l.f,2);$('vs').textContent=Math.round(l.tss)}$('vk').textContent=Math.round(sum/1000)}
+  }
   chart();
 }
 const ZC=['#8fa6b0','#6aa9f0','#6fca8c','#f09a4c','#ee6a62'],ZN=['Erholung','Grundlage','Tempo','Schwelle','Maximal'],ZF=[0,.6,.7,.8,.9];
@@ -910,22 +913,26 @@ function npOf(P){ // Normalized Power: 30-s-Mittel, vierte Potenz, Mittel, viert
   for(let i=0;i<P.length;i++){sum+=P[i];if(i>=30)sum-=P[i-30];if(i>=29){q+=(sum/30)**4;n++}}
   return(q/n)**.25;
 }
+// Intensität = NP / FTP, Belastung = Stunden · IF² · 100
+const loadOf=(np,sec,ftp)=>np===null||!ftp?null:{f:np/ftp,tss:sec/3600*(np/ftp)**2*100};
+const dec=(x,n)=>x.toFixed(n).replace('.',',').replace('-','−');
 function analyse(a,usedPlan){
   const mean=v=>v.length?v.reduce((p,q)=>p+q,0)/v.length:null;
   const P=a.filter(x=>x.p!=null),B=a.filter(x=>x.h);
   const o={avgP:mean(P.map(x=>x.p)),maxP:P.reduce((m,x)=>Math.max(m,x.p),0),avgH:mean(B.map(x=>x.h)),maxH:B.reduce((m,x)=>Math.max(m,x.h),0),np:null,drift:null,zones:[0,0,0,0,0]};
   for(const x of B)o.zones[zoneOf(x.h)]++;
-  o.np=npOf(P.map(x=>x.p));
+  o.np=npOf(P.map(x=>x.p));o.sec=P.length;o.kj=P.reduce((q,x)=>q+x.p,0)/1000;
   const D=a.filter(x=>x.e>=300&&x.h&&x.p>0);
   if(!usedPlan&&D.length>=1200){const k=D.length>>1,ef=v=>mean(v.map(x=>x.p))/mean(v.map(x=>x.h));o.drift=(1-ef(D.slice(k))/ef(D.slice(0,k)))*100}
   return o;
 }
 function report(){
-  const el=$('report');el.hidden=run||rec.length<10;if(!el.hidden)el.innerHTML=reportHtml(rec,usedPlan);
+  const el=$('report');el.hidden=run||rec.length<10;if(!el.hidden)el.innerHTML=reportHtml(rec,usedPlan,cfg.ftp);
 }
-function reportHtml(rec,usedPlan){
-  const o=analyse(rec,usedPlan),f=(v,l)=>`<div><b>${v}</b><span class="lab">${l}</span></div>`,R=(v,u)=>v==null?'–':Math.round(v)+u;
+function reportHtml(rec,usedPlan,ftp){
+  const o=analyse(rec,usedPlan),l=loadOf(o.np,o.sec,ftp),f=(v,l)=>`<div><b>${v}</b><span class="lab">${l}</span></div>`,R=(v,u)=>v==null?'–':Math.round(v)+u;
   let h='<h2>Auswertung</h2><div class="facts">'+f(R(o.avgP,' W'),'Durchschnitt')+f(R(o.np,' W'),'Normalized Power')+f(R(o.maxP,' W'),'Maximum')
+    +f(l?dec(l.f,2):'–','Intensität (IF)')+f(l?Math.round(l.tss):'–','Belastung (TSS)')+f(Math.round(o.kj)+' kJ','Arbeit')
     +f(R(o.avgH,''),'Puls im Schnitt')+f(o.maxH||'–','Höchster Puls')+f(o.drift==null?'–':o.drift.toFixed(1).replace('.',',').replace('-','−')+' %','Pulsdrift')+'</div>';
   const tot=o.zones.reduce((p,q)=>p+q,0),top=Math.max(...o.zones);
   if(tot)h+='<div><span class="lab">Zeit in den Pulszonen</span>'+o.zones.map((z,i)=>{
@@ -934,6 +941,7 @@ function reportHtml(rec,usedPlan){
   const notes=[],mi=missing(rec);
   if(mi>=10)notes.push(`Lücken: ${fmt(mi)} ohne Messwerte, im Diagramm unterbrochen.`);
   if(o.np==null)notes.push('Normalized Power erscheint ab 2 Minuten Fahrt.');
+  if(l)notes.push(`Intensität und Belastung gelten für eine FTP von ${ftp} W.`);
   if(o.drift!=null)notes.push('Pulsdrift: so viel weniger Watt pro Herzschlag in der zweiten Hälfte, ohne die ersten 5 Minuten. Unter etwa 5 % gilt als stabil.');
   else if(tot)notes.push(usedPlan?'Pulsdrift ist bei Intervallen nicht aussagekräftig und entfällt.':'Pulsdrift erscheint ab 25 Minuten gleichmäßiger Fahrt.');
   if(notes.length)h+=`<p class="lab">${notes.join(' ')}</p>`;
@@ -961,12 +969,12 @@ for(const b of $('modes').children)b.onclick=()=>{
   }
   if(m==='interval')hr.w=null;
   cfg.mode=m;store();apply();ui()};
-for(const [k,lo,hi] of [['maxHR',120,230],['hrT',90,225],['hrMax',50,800],['hrMin',30,400],['wuH',80,225],['onH',80,225],['ofH',80,225],['cdH',80,225]]){
+for(const [k,lo,hi] of [['ftp',50,600],['maxHR',120,230],['hrT',90,225],['hrMax',50,800],['hrMin',30,400],['wuH',80,225],['onH',80,225],['ofH',80,225],['cdH',80,225]]){
   $(k).value=cfg[k];
   $(k).onchange=()=>{const v=Math.round(parseFloat($(k).value));if(isFinite(v))cfg[k]=Math.min(hi,Math.max(lo,v));
     cfg.hrT=Math.min(cfg.hrT,cfg.maxHR-5);cfg.hrMin=Math.min(cfg.hrMin,cfg.hrMax);
     for(const x of ['wuH','onH','ofH','cdH'])cfg[x]=Math.min(cfg[x],cfg.maxHR-5);
-    for(const x of ['maxHR','hrT','hrMax','hrMin','wuH','onH','ofH','cdH'])$(x).value=cfg[x];store();apply();ui()};
+    for(const x of ['ftp','maxHR','hrT','hrMax','hrMin','wuH','onH','ofH','cdH'])$(x).value=cfg[x];store();apply();ui()};
 }
 for(const k of ['wuM','wuW','onM','onW','ofM','ofW','cdM','cdW','rep']){$(k).value=cfg[k];$(k).oninput=()=>{const v=parseFloat($(k).value);cfg[k]=isFinite(v)&&v>=0?v:0;store();ui()}}
 $('mpc').checked=cfg.mpc;$('mpc').onchange=()=>{cfg.mpc=$('mpc').checked;hr.x=null;hr.prev=null;store()};
@@ -1009,7 +1017,7 @@ $('save').onclick=()=>exportTcx(rec,elapsed,dist);
 
 /* ---------- Fahrten im Browser sichern ---------- */
 const RIDE='fahrt-',rn=x=>x==null?null:Math.round(x);
-const pack=(rec,elapsed,dist)=>({t0:rec[0].t,el:rn(elapsed),di:rn(dist),pl:usedPlan?1:0,op:1,m:cfg.mode,iv:inPlan()?{segs,segI,segT,offset,ivH:cfg.ivH}:null,r:rec.map(x=>[rn((x.t-rec[0].t)/1000),x.e,rn(x.p),rn(x.c),x.h||null,x.v==null?null:Math.round(x.v*10)/10,rn(x.d),x.w,x.t2||null])});
+const pack=(rec,elapsed,dist)=>({t0:rec[0].t,el:rn(elapsed),di:rn(dist),pl:usedPlan?1:0,ftp:cfg.ftp,op:1,m:cfg.mode,iv:inPlan()?{segs,segI,segT,offset,ivH:cfg.ivH}:null,r:rec.map(x=>[rn((x.t-rec[0].t)/1000),x.e,rn(x.p),rn(x.c),x.h||null,x.v==null?null:Math.round(x.v*10)/10,rn(x.d),x.w,x.t2||null])});
 const unpack=o=>o.r.map(([t,e,p,c,h,v,d,w,t2=null])=>({t:o.t0+t*1000,e,p,c,h,v,d,w,t2}));
 const rideKeys=()=>{try{return Object.keys(localStorage).filter(k=>k.startsWith(RIDE)).sort().reverse()}catch(e){return[]}};
 const readRide=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
@@ -1132,7 +1140,7 @@ function parseTcx(text){
   if(a.length<30)throw new Error('keine Messwerte gefunden');
   for(let i=1;i<a.length;i++)if(a[i].p!==null&&a[i].p<5&&a[i].c>50&&a[i-1].p>20){let j=i;while(j<a.length&&a[j].p!==null&&a[j].p<5)j++;if(j-i<=6&&j<a.length)for(;i<j;i++)a[i].p=a[i-1].p;else i=j}
   let d=0;for(const p of a)p.d=d=p.d==null?d:p.d;
-  const o=pack(a,a[a.length-1].e+1,d);o.op=0;o.pl=0;o.iv=null;o.m='manual';return o;
+  const o=pack(a,a[a.length-1].e+1,d);o.op=0;o.pl=0;o.iv=null;o.m='manual';delete o.ftp;return o;
 }
 function importText(text){ // gibt die Zahl neuer Fahrten zurück
   let list;
@@ -1206,7 +1214,7 @@ function showRide(t,x){
   const bar=node('div','bar'),btn=(l,fn)=>{const b=node('button','',l);b.onclick=()=>fn(b);bar.append(b)};
   if(full){
     const a=unpack(o),c=node('canvas');c.setAttribute('role','img');c.setAttribute('aria-label','Verlauf von Leistung und Puls');
-    const rep=node('div');rep.style.cssText='display:grid;gap:14px';rep.innerHTML=reportHtml(a,!!o.pl);
+    const rep=node('div');rep.style.cssText='display:grid;gap:14px';rep.innerHTML=reportHtml(a,!!o.pl,o.ftp||cfg.ftp);
     el.append(c,rep);plot(c,thin(a,500),false);
     btn('TCX sichern',()=>exportTcx(a,o.el,o.di));
     if(/Bluefy/i.test(navigator.userAgent)||(IOS&&navigator.bluetooth))btn('Für Safari kopieren',()=>copyLink(o));
