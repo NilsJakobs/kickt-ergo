@@ -40,8 +40,8 @@ jobs:
           ID=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F-]{36}')
           xcrun simctl bootstatus "$ID" -b
           xcrun simctl install "$ID" sim/Build/Products/Debug-iphonesimulator/KickrErgo.app
-          xcrun simctl launch "$ID" de.nils.kickrergo --demo
-          sleep 40
+          xcrun simctl launch "$ID" de.nils.kickrergo --demo --puls
+          sleep 75
           xcrun simctl io "$ID" screenshot screen.png
       - uses: actions/upload-artifact@v4
         if: always()

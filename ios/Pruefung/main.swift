@@ -63,4 +63,38 @@ e.start(now); go(31, cadence: 90)
 check(e.target == 220, "Belastung"); e.change(by: 5); check(e.target == 225, "Verschiebung")
 go(30, cadence: 90); check(e.target == 125, "Pause mit Verschiebung")
 go(95, cadence: 90); check(e.finished && !e.running && e.load == .free, "Planende")
+// Pulsregelung an einem simulierten Körper: Totzeit, träger Puls, langsame Drift
+for (gain, tau, dead) in [(0.3, 60.0, 20), (0.45, 30.0, 5), (0.45, 100.0, 20), (0.65, 60.0, 20)] {
+    let r = RideEngine()
+    r.settings.heartMaxW = 250
+    r.setMode(.heart, now)
+    r.start(now)
+    check(r.load == .erg(80), "Puls Startleistung")
+    var pulse = 95.0, line = [Double](repeating: 80, count: dead), top = 0.0
+    for t in 0..<3600 {
+        now += 1
+        line.append(Double(r.target))
+        pulse += (70 + gain * line.removeFirst() + 10 * Double(t) / 3600 - pulse) / tau
+        r.setPower(r.target, now); r.setCadence(90, now); r.setHeart(Int(pulse.rounded()), now); r.tick(now)
+        top = max(top, pulse)
+        if t > 900 { check(abs(pulse - 140) < 5, "Puls bleibt am Ziel") }
+    }
+    check(top < 144, "Puls schießt nicht über")
+    let rep = Report(r.samples, maxHeart: 190, usedPlan: false)
+    check((rep.drift ?? 0) > 1, "Pulsdrift")
+    check(rep.zones.reduce(0, +) == r.samples.count && rep.zones[2] > 3000, "Zonen")
+    let before = r.target
+    r.setMode(.manual, now); check(r.target == before && r.running, "Wechsel ohne Sprung")
+    r.setMode(.heart, now); check(r.target == before, "Wechsel zurück ohne Sprung")
+    for _ in 0..<20 { now += 1; r.setPower(100, now); r.setCadence(90, now); r.tick(now) }
+    check(r.target == 80 && r.regulator?.alarm == .noPulse, "Gurt verloren")
+    r.setHeart(195, now); r.tick(now)
+    check(r.regulator?.alarm == .maxPulse && r.target == 80, "Maximalpuls")
+}
+check(Zones.index(113, 190) == 0 && Zones.index(114, 190) == 1 && Zones.index(171, 190) == 4, "Zonengrenzen")
+let old = try! JSONDecoder().decode(Settings.self, from: Data(#"{"watts":175,"mode":"interval","reps":6}"#.utf8))
+check(old.watts == 175 && old.reps == 6 && old.maxHeart == 190, "Alte Einstellungen")
+let flat = (0..<1200).map { Sample(time: now, power: 200, cadence: 90, heart: 140, speed: nil, distance: 0, target: 200, heartTarget: nil, second: $0) }
+check(abs((Report(flat, maxHeart: 190, usedPlan: false).normalized ?? 0) - 200) < 0.01, "Normalized Power")
+
 print("Rechenkern in Ordnung")

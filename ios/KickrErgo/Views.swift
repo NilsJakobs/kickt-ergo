@@ -51,9 +51,15 @@ struct RideView: View {
                 targetControls
                 if let s = ride.segment { segmentRow(s) }
                 metrics
-                PowerChart(samples: Array(ride.samples.suffix(600))).frame(height: 120)
+                RideCharts(points: ride.running ? ChartPoint.thin(Array(ride.samples.suffix(600)), to: 600)
+                                                : ChartPoint.thin(ride.samples, to: 400),
+                           maxHeart: ride.settings.maxHeart, live: ride.running)
                 rideButtons
                 if !ride.samples.isEmpty { summary }
+                if !ride.running && ride.samples.count >= 10 {
+                    ReportView(report: Report(ride.samples, maxHeart: ride.settings.maxHeart, usedPlan: ride.usedPlan),
+                               maxHeart: ride.settings.maxHeart, usedPlan: ride.usedPlan)
+                }
                 modeControls
             }
             .padding(.horizontal, 16)
@@ -93,14 +99,23 @@ struct RideView: View {
     }
 
     private func step(_ d: Int) -> some View {
-        Button(d > 0 ? "+\(d)" : "−\(-d)") { model.change(by: d) }
+        let pulse = ride.settings.mode == .heart
+        let size = pulse ? (abs(d) > 5 ? 5 : 1) : abs(d)
+        return Button((d > 0 ? "+" : "−") + "\(size)") { model.change(by: d) }
             .font(.title2)
             .buttonStyle(BigButton(height: 70))
-            .accessibilityLabel(d > 0 ? "\(d) Watt mehr" : "\(-d) Watt weniger")
+            .accessibilityLabel("\(size) \(pulse ? "Schläge" : "Watt") \(d > 0 ? "mehr" : "weniger")")
             .disabled(ride.settings.mode == .interval && !ride.inPlan)
     }
 
     private var targetLabel: String {
+        if ride.settings.mode == .heart {
+            switch ride.regulator?.alarm {
+            case .noPulse: return "Kein Puls, Leistung gesenkt"
+            case .maxPulse: return "Maximalpuls erreicht, Leistung gesenkt"
+            default: return ride.relief ? "Ziel-Puls (Watt gerade halbiert)" : "Ziel-Puls"
+            }
+        }
         if ride.relief { return "Ziel (gerade halbiert)" }
         if ride.inPlan && ride.offset != 0 {
             return "Ziel (\(ride.offset > 0 ? "+" : "−")\(abs(ride.offset)) W zum Plan)"
@@ -113,12 +128,14 @@ struct RideView: View {
             VStack(spacing: 10) { step(-5); step(-25) }.frame(width: 76)
             VStack(spacing: 0) {
                 Text(targetLabel).foregroundColor(.soft)
-                Text("\(ride.target)")
+                Text("\(ride.settings.mode == .heart ? ride.settings.heartTarget : ride.target)")
                     .font(.system(size: 110, weight: .bold).monospacedDigit())
                     .minimumScaleFactor(0.4)
                     .lineLimit(1)
                     .foregroundColor(.target)
-                Text("Watt").foregroundColor(.soft)
+                Text(ride.settings.mode == .heart ? "Schläge/min, gerade \(ride.relief ? ride.target / 2 : ride.target) Watt" : "Watt")
+                    .multilineTextAlignment(.center)
+                    .foregroundColor(.soft)
             }
             .font(.subheadline)
             .frame(maxWidth: .infinity)
@@ -191,17 +208,33 @@ struct RideView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private func number(_ key: WritableKeyPath<Settings, Int>) -> Binding<Int> {
+        Binding(get: { ride.settings[keyPath: key] }, set: { v in model.update { $0[keyPath: key] = v } })
+    }
+
+    private var heartSettings: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Stepper("Höchstens \(ride.settings.heartMaxW) W", value: number(\.heartMaxW), in: 50...800, step: 5)
+            Stepper("Mindestens \(ride.settings.heartMinW) W, damit startet die Fahrt", value: number(\.heartMinW), in: 30...400, step: 5)
+            Text("Die App passt die Watt alle 10 Sekunden an. Bis der Ziel-Puls erreicht ist, dauert es einige Minuten.")
+                .font(.footnote)
+                .foregroundColor(.soft)
+        }
+        .monospacedDigit()
+    }
+
     private var modeControls: some View {
         VStack(spacing: 12) {
             Picker("Modus", selection: Binding(
                 get: { ride.settings.mode },
-                set: { m in model.update { $0.mode = m } }
+                set: { m in model.setMode(m) }
             )) {
                 Text("Feste Leistung").tag(Mode.manual)
-                Text("Intervalle").tag(Mode.interval)
+                if ride.elapsed == 0 || ride.inPlan { Text("Intervalle").tag(Mode.interval) }
+                Text("Nach Puls").tag(Mode.heart)
             }
             .pickerStyle(.segmented)
-            .disabled(ride.elapsed > 0)
+            .disabled(ride.inPlan)
 
             if ride.settings.mode == .manual {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
@@ -210,10 +243,15 @@ struct RideView: View {
                             .buttonStyle(BigButton())
                     }
                 }
+            } else if ride.settings.mode == .heart {
+                heartSettings
             } else if !ride.inPlan {
                 Button("Plan bearbeiten (\(timeText(ride.settings.plan().reduce(0) { $0 + $1.seconds })))") { sheet = .plan }
                     .buttonStyle(BigButton())
             }
+
+            Stepper("Dein Maximalpuls: \(ride.settings.maxHeart)", value: number(\.maxHeart), in: 120...230)
+                .monospacedDigit()
 
             Toggle(isOn: Binding(
                 get: { ride.settings.guardCadence },
@@ -227,49 +265,205 @@ struct RideView: View {
     }
 }
 
-struct PowerChart: View {
-    let samples: [Sample]
+private let zoneColors: [Color] = [
+    Color(red: 0.56, green: 0.65, blue: 0.69), Color(red: 0.42, green: 0.66, blue: 0.94),
+    Color(red: 0.44, green: 0.79, blue: 0.55), Color(red: 0.94, green: 0.60, blue: 0.30),
+    Color(red: 0.93, green: 0.42, blue: 0.38)
+]
+
+/// Ein Punkt der Kurve, bei langen Fahrten der Mittelwert mehrerer Sekunden
+struct ChartPoint {
+    let second: Int
+    let power: Double?
+    let heart: Double?
+    let target: Double
+    let heartTarget: Double?
+
+    static func thin(_ s: [Sample], to n: Int) -> [ChartPoint] {
+        func mean(_ v: [Double]) -> Double? { v.isEmpty ? nil : v.reduce(0, +) / Double(v.count) }
+        let size = max(1, Int((Double(s.count) / Double(n)).rounded(.up)))
+        return stride(from: 0, to: s.count, by: size).map { i in
+            let part = s[i..<min(i + size, s.count)]
+            return ChartPoint(second: part[i].second,
+                              power: mean(part.compactMap { $0.power }.map(Double.init)),
+                              heart: mean(part.compactMap { $0.heart }.map(Double.init)),
+                              target: mean(part.map { Double($0.target) }) ?? 0,
+                              heartTarget: part[i].heartTarget.map(Double.init))
+        }
+    }
+}
+
+struct RideCharts: View {
+    let points: [ChartPoint]
+    let maxHeart: Int
+    let live: Bool
+
+    private var slots: Int { max(points.count, live ? 60 : 2) }
 
     var body: some View {
-        if samples.count < 2 {
-            Text("Hier erscheint der Verlauf der letzten 10 Minuten.")
+        if points.count < 2 {
+            Text("Hier erscheinen Leistung und Puls der letzten 10 Minuten.")
                 .font(.footnote)
                 .foregroundColor(.soft)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, minHeight: 110)
         } else {
-            Canvas { ctx, size in
-                let peak = samples.map { max($0.power ?? 0, $0.target) }.max() ?? 100
-                let top = Double(max(100, (peak + 99) / 100 * 100))
-                let left = 34.0
-                let w = Double(size.width), h = Double(size.height)
-                let count = Double(max(samples.count, 60) - 1)
-                func x(_ i: Int) -> Double { left + Double(i) / count * (w - left) }
-                func y(_ v: Double) -> Double { h - 8 - v / top * (h - 16) }
-
-                for v in [0, top / 2, top] {
-                    var grid = Path()
-                    grid.move(to: CGPoint(x: left, y: y(v)))
-                    grid.addLine(to: CGPoint(x: w, y: y(v)))
-                    ctx.stroke(grid, with: .color(.rule), lineWidth: 1)
-                    ctx.draw(Text("\(Int(v))").font(.caption2).foregroundColor(.soft),
-                             at: CGPoint(x: 0, y: y(v)), anchor: .leading)
+            VStack(alignment: .leading, spacing: 4) {
+                caption("Leistung in Watt")
+                powerPlot.frame(height: 110)
+                if points.contains(where: { $0.heart != nil }) {
+                    caption("Puls, Farbe nach Zone").padding(.top, 6)
+                    heartPlot.frame(height: 110)
                 }
-                var power = Path(), goal = Path()
-                var pen = false
-                for (i, s) in samples.enumerated() {
-                    let g = CGPoint(x: x(i), y: y(Double(s.target)))
-                    if i == 0 { goal.move(to: g) } else { goal.addLine(to: g) }
-                    if let v = s.power {
-                        let p = CGPoint(x: x(i), y: y(Double(v)))
-                        if pen { power.addLine(to: p) } else { power.move(to: p) }
-                        pen = true
-                    } else { pen = false }
+                HStack {
+                    Text(timeText(Double(points[0].second))).padding(.leading, 34)
+                    Spacer()
+                    if points.count == slots { Text(timeText(Double(points[points.count - 1].second))) }
                 }
-                ctx.stroke(power, with: .color(.watts), lineWidth: 2)
-                ctx.stroke(goal, with: .color(.target), lineWidth: 2)
+                .font(.caption2.monospacedDigit())
+                .foregroundColor(.soft)
             }
-            .accessibilityLabel("Verlauf von Ziel und Leistung")
         }
+    }
+
+    private func caption(_ t: String) -> some View { Text(t).font(.caption).foregroundColor(.soft) }
+
+    private struct Scale {
+        let size: CGSize, low: Double, high: Double, slots: Int
+        func point(_ i: Int, _ v: Double) -> CGPoint {
+            let w = Double(size.width), h = Double(size.height)
+            return CGPoint(x: 34 + Double(i) / Double(slots - 1) * (w - 34),
+                           y: h - 8 - (v - low) / (high - low) * (h - 16))
+        }
+    }
+
+    private func grid(_ ctx: GraphicsContext, _ s: Scale, _ ticks: [Double]) {
+        for v in ticks {
+            let y = s.point(0, v).y
+            var line = Path()
+            line.move(to: CGPoint(x: 34, y: y))
+            line.addLine(to: CGPoint(x: s.size.width, y: y))
+            ctx.stroke(line, with: .color(.rule), lineWidth: 1)
+            ctx.draw(Text("\(Int(v))").font(.caption2).foregroundColor(.soft), at: CGPoint(x: 0, y: y), anchor: .leading)
+        }
+    }
+
+    private func path(_ s: Scale, _ value: (ChartPoint) -> Double?) -> Path {
+        var p = Path()
+        var pen = false
+        for (i, x) in points.enumerated() {
+            guard let v = value(x) else { pen = false; continue }
+            if pen { p.addLine(to: s.point(i, v)) } else { p.move(to: s.point(i, v)) }
+            pen = true
+        }
+        return p
+    }
+
+    private var powerPlot: some View {
+        Canvas { ctx, size in
+            let peak = points.map { max($0.power ?? 0, $0.target) }.max() ?? 100
+            let top = max(100, (peak / 100).rounded(.up) * 100)
+            let s = Scale(size: size, low: 0, high: top, slots: slots)
+            grid(ctx, s, [0, top / 2, top])
+            ctx.stroke(path(s) { $0.power }, with: .color(.watts), lineWidth: 2)
+            ctx.stroke(path(s) { $0.target }, with: .color(.target), lineWidth: 2)
+        }
+        .accessibilityLabel("Verlauf von Ziel und Leistung")
+    }
+
+    private var heartPlot: some View {
+        Canvas { ctx, size in
+            let all = points.compactMap { $0.heart } + points.compactMap { $0.heartTarget }
+            let low = (((all.min() ?? 80) - 4) / 20).rounded(.down) * 20
+            let high = max(low + 40, (((all.max() ?? 160) + 4) / 20).rounded(.up) * 20)
+            let s = Scale(size: size, low: low, high: high, slots: slots)
+            grid(ctx, s, Array(stride(from: low, through: high, by: high - low > 80 ? 40 : 20)))
+            ctx.stroke(path(s) { $0.heartTarget }, with: .color(.white),
+                       style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
+            var lines = [Path](repeating: Path(), count: 5)
+            for i in points.indices.dropFirst() {
+                guard let a = points[i - 1].heart, let b = points[i].heart else { continue }
+                let z = Zones.index(Int(b.rounded()), maxHeart)
+                lines[z].move(to: s.point(i - 1, a))
+                lines[z].addLine(to: s.point(i, b))
+            }
+            for z in 0..<5 {
+                ctx.stroke(lines[z], with: .color(zoneColors[z]), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            }
+        }
+        .accessibilityLabel("Verlauf der Herzfrequenz")
+    }
+}
+
+struct ReportView: View {
+    let report: Report
+    let maxHeart: Int
+    let usedPlan: Bool
+
+    private func whole(_ v: Double?, _ unit: String = "") -> String { v.map { "\(Int($0.rounded()))\(unit)" } ?? "–" }
+
+    private func fact(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.title3.weight(.semibold).monospacedDigit())
+            Text(label).font(.footnote).foregroundColor(.soft)
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var notes: String {
+        var n: [String] = []
+        if report.normalized == nil { n.append("Normalized Power erscheint ab 10 Minuten Fahrt.") }
+        if report.drift != nil {
+            n.append("Pulsdrift: so viel weniger Watt pro Herzschlag in der zweiten Hälfte, ohne die ersten 5 Minuten. Unter etwa 5 % gilt als stabil.")
+        } else if report.maxHeart != nil {
+            n.append(usedPlan ? "Pulsdrift ist bei Intervallen nicht aussagekräftig und entfällt."
+                              : "Pulsdrift erscheint ab 25 Minuten gleichmäßiger Fahrt.")
+        }
+        return n.joined(separator: " ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Rectangle().fill(Color.rule).frame(height: 1)
+            Text("Auswertung").font(.headline)
+            HStack(alignment: .top) {
+                fact(whole(report.averagePower, " W"), "Durchschnitt")
+                fact(whole(report.normalized, " W"), "Normalized Power")
+                fact(report.maxPower.map { "\($0) W" } ?? "–", "Maximum")
+            }
+            HStack(alignment: .top) {
+                fact(whole(report.averageHeart), "Puls im Schnitt")
+                fact(report.maxHeart.map { "\($0)" } ?? "–", "Höchster Puls")
+                fact(report.drift.map { $0.formatted(.number.precision(.fractionLength(1))) + " %" } ?? "–", "Pulsdrift")
+            }
+            if report.maxHeart != nil {
+                Text("Zeit in den Pulszonen").font(.subheadline).foregroundColor(.soft)
+                ForEach(0..<5, id: \.self) { i in zoneRow(i) }
+            }
+            if !notes.isEmpty { Text(notes).font(.footnote).foregroundColor(.soft) }
+        }
+    }
+
+    private func zoneRow(_ i: Int) -> some View {
+        let longest = max(1, report.zones.max() ?? 1)
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading) {
+                Text(Zones.names[i])
+                Text(Zones.range(i, maxHeart)).font(.footnote).foregroundColor(.soft)
+            }
+            .frame(width: 96, alignment: .leading)
+            GeometryReader { g in
+                RoundedRectangle(cornerRadius: 3)
+                    .fill(zoneColors[i])
+                    .frame(width: g.size.width * CGFloat(report.zones[i]) / CGFloat(longest))
+            }
+            .frame(height: 14)
+            Text(timeText(Double(report.zones[i])))
+                .monospacedDigit()
+                .frame(width: 64, alignment: .trailing)
+        }
+        .font(.subheadline)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -305,7 +499,7 @@ struct DevicesView: View {
                 } header: {
                     Text("Tasten am Zwift Ride")
                 } footer: {
-                    Text("Schalttasten und Hebel: rechts +5 W, links −5 W. Steuerkreuz hoch und runter: ±25 W. A startet und pausiert.")
+                    Text("Schalttasten und Hebel: rechts +5 W, links −5 W. Steuerkreuz hoch und runter: ±25 W. A startet und pausiert. Beim Training nach Puls ändern sie den Ziel-Puls um 1 oder 5 Schläge.")
                 }
                 if !model.connected {
                     Section {

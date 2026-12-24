@@ -203,7 +203,7 @@ struct RideButtonParser {
 
 // MARK: - Einstellungen und Plan
 
-enum Mode: String, Codable { case manual, interval }
+enum Mode: String, Codable { case manual, interval, heart }
 
 struct Settings: Codable, Equatable {
     var watts = 150
@@ -214,6 +214,37 @@ struct Settings: Codable, Equatable {
     var restMin = 3.0, restW = 120
     var coolMin = 5.0, coolW = 100
     var reps = 4
+    var heartTarget = 140
+    var heartMaxW = 200, heartMinW = 80
+    var maxHeart = 190
+
+    init() {}
+
+    /// Fehlende Werte aus älteren Versionen bekommen den Standardwert.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        func get<T: Decodable>(_ k: CodingKeys, _ fallback: T) -> T {
+            ((try? c.decodeIfPresent(T.self, forKey: k)) ?? nil) ?? fallback
+        }
+        watts = get(.watts, watts)
+        mode = get(.mode, mode)
+        guardCadence = get(.guardCadence, guardCadence)
+        warmMin = get(.warmMin, warmMin); warmW = get(.warmW, warmW)
+        workMin = get(.workMin, workMin); workW = get(.workW, workW)
+        restMin = get(.restMin, restMin); restW = get(.restW, restW)
+        coolMin = get(.coolMin, coolMin); coolW = get(.coolW, coolW)
+        reps = get(.reps, reps)
+        heartTarget = get(.heartTarget, heartTarget)
+        heartMaxW = get(.heartMaxW, heartMaxW); heartMinW = get(.heartMinW, heartMinW)
+        maxHeart = get(.maxHeart, maxHeart)
+    }
+
+    mutating func tidy() {
+        maxHeart = min(max(maxHeart, 120), 230)
+        heartTarget = min(max(heartTarget, 90), maxHeart - 5)
+        heartMinW = min(heartMinW, heartMaxW)
+    }
+    func clampHeartWatts(_ w: Double) -> Double { min(Double(heartMaxW), max(Double(heartMinW), w)) }
 
     func plan() -> [Segment] {
         var s: [Segment] = []
@@ -241,6 +272,114 @@ struct Sample {
     let speed: Double?
     let distance: Double
     let target: Int
+    let heartTarget: Int?
+    let second: Int
+}
+
+// MARK: - Pulsregelung
+
+/// PI-Regler in Geschwindigkeitsform, stellt alle 10 Sekunden die Watt nach.
+struct HeartController {
+    enum Alarm { case none, noPulse, maxPulse }
+
+    private(set) var watts: Double
+    private(set) var alarm = Alarm.none
+    private var last: Date
+    private var previous: Double?
+    private var sum = 0.0, count = 0.0
+    private var lostSince: Date?
+
+    init(watts: Double, now: Date) { self.watts = watts; last = now }
+
+    mutating func step(heart: Int?, settings s: Settings, mayRaise: Bool, now: Date) {
+        watts = s.clampHeartWatts(watts)
+        guard let h = heart, h >= 40 else {
+            let since = lostSince ?? now
+            lostSince = since
+            restart(now)
+            if now.timeIntervalSince(since) > 10 { alarm = .noPulse; watts = s.clampHeartWatts(0) }
+            return
+        }
+        lostSince = nil
+        if h >= s.maxHeart {
+            restart(now)
+            alarm = .maxPulse
+            watts = s.clampHeartWatts(0)
+            return
+        }
+        sum += Double(h)
+        count += 1
+        guard now.timeIntervalSince(last) >= 10 else { return }
+        let mean = sum / count
+        let error = Double(s.heartTarget) - mean
+        var d = previous.map { -2 * (mean - $0) } ?? 0
+        if abs(error) > 1 { d += 0.33 * error }
+        d = max(error < -10 ? -20 : -10, min(5, d))
+        if d > 0 && !mayRaise { d = 0 }
+        watts = s.clampHeartWatts(watts + d)
+        restart(now)
+        previous = mean
+        alarm = .none
+    }
+    private mutating func restart(_ now: Date) { last = now; previous = nil; sum = 0; count = 0 }
+}
+
+// MARK: - Auswertung
+
+enum Zones {
+    static let names = ["Erholung", "Grundlage", "Tempo", "Schwelle", "Maximal"]
+    static let floors = [0.0, 0.6, 0.7, 0.8, 0.9]
+
+    static func lower(_ i: Int, _ maxHeart: Int) -> Int { Int((floors[i] * Double(maxHeart) - 1e-9).rounded(.up)) }
+    static func index(_ heart: Int, _ maxHeart: Int) -> Int {
+        floors.indices.last { heart >= lower($0, maxHeart) } ?? 0
+    }
+    static func range(_ i: Int, _ maxHeart: Int) -> String {
+        if i == 4 { return "ab \(lower(4, maxHeart))" }
+        let hi = lower(i + 1, maxHeart) - 1
+        return i == 0 ? "bis \(hi)" : "\(lower(i, maxHeart))–\(hi)"
+    }
+}
+
+struct Report {
+    var averagePower: Double?
+    var normalized: Double?      // ab 10 Minuten
+    var maxPower: Int?
+    var averageHeart: Double?
+    var maxHeart: Int?
+    var drift: Double?           // in %, ab 25 Minuten ohne Intervalle
+    var zones = [0, 0, 0, 0, 0]  // Sekunden
+
+    init(_ samples: [Sample], maxHeart limit: Int, usedPlan: Bool) {
+        func mean(_ v: [Double]) -> Double? { v.isEmpty ? nil : v.reduce(0, +) / Double(v.count) }
+        let p = samples.compactMap { $0.power }.map(Double.init)
+        let h = samples.compactMap { $0.heart }.filter { $0 > 0 }
+        averagePower = mean(p)
+        maxPower = samples.compactMap { $0.power }.max()
+        averageHeart = mean(h.map(Double.init))
+        maxHeart = h.max()
+        for x in h { zones[Zones.index(x, limit)] += 1 }
+        if p.count >= 600 {
+            var sum = 0.0, total = 0.0, n = 0.0
+            for i in p.indices {
+                sum += p[i]
+                if i >= 30 { sum -= p[i - 30] }
+                if i >= 29 { total += pow(sum / 30, 4); n += 1 }
+            }
+            normalized = pow(total / n, 0.25)
+        }
+        let steady: [(Double, Double)] = samples.compactMap { s in
+            guard s.second >= 300, let w = s.power, w > 0, let b = s.heart, b > 0 else { return nil }
+            return (Double(w), Double(b))
+        }
+        if !usedPlan && steady.count >= 1200 {
+            func factor(_ part: ArraySlice<(Double, Double)>) -> Double {
+                part.reduce(0) { $0 + $1.0 } / part.reduce(0) { $0 + $1.1 }
+            }
+            let k = steady.count / 2
+            drift = (1 - factor(steady[k...]) / factor(steady[..<k])) * 100
+        }
+    }
 }
 
 // MARK: - Fahrt
@@ -259,6 +398,8 @@ final class RideEngine {
     private(set) var offset = 0
     private(set) var relief = false
     private(set) var finished = false
+    private(set) var usedPlan = false
+    private(set) var regulator: HeartController?
 
     private(set) var power: Int?
     private(set) var cadence: Double?
@@ -277,6 +418,9 @@ final class RideEngine {
     func clamp(_ w: Int) -> Int { min(max(w, minW), maxW) }
 
     var target: Int {
+        if settings.mode == .heart {
+            return clamp(Int((regulator?.watts ?? settings.clampHeartWatts(0)).rounded()))
+        }
         if let s = segment { return clamp(s.watts + offset) }
         if settings.mode == .interval, let first = settings.plan().first { return clamp(first.watts) }
         return clamp(settings.watts)
@@ -300,7 +444,25 @@ final class RideEngine {
     func setSpeed(_ v: Double) { speed = v }
     func clearTrainerValues() { power = nil; cadence = nil; speed = nil; recent = [] }
 
+    /// Wechselt den Modus, auch während der Fahrt und ohne Sprung in der Leistung.
+    func setMode(_ m: Mode, _ now: Date) {
+        guard m != settings.mode, !inPlan else { return }
+        if m == .interval && elapsed > 0 { return }
+        let current = target
+        if settings.mode == .heart && m == .manual && elapsed > 0 { settings.watts = current }
+        regulator = nil
+        settings.mode = m
+        if m == .heart && elapsed > 0 {
+            regulator = HeartController(watts: settings.clampHeartWatts(Double(current)), now: now)
+        }
+    }
+
     func change(by d: Int) {
+        if settings.mode == .heart {
+            settings.heartTarget += (d > 0 ? 1 : -1) * (abs(d) > 5 ? 5 : 1)
+            settings.tidy()
+            return
+        }
         if settings.mode == .interval {
             if inPlan { offset += d }
         } else {
@@ -314,6 +476,11 @@ final class RideEngine {
         if settings.mode == .interval && segments.isEmpty {
             segments = settings.plan(); segIndex = 0; segTime = 0; offset = 0
             if segments.isEmpty { return false }
+            usedPlan = true
+        }
+        if settings.mode == .heart {
+            let w = regulator?.watts ?? 0
+            regulator = HeartController(watts: settings.clampHeartWatts(w), now: now)
         }
         finished = false; running = true; relief = false; lowSince = nil; lastTick = now
         return true
@@ -338,6 +505,7 @@ final class RideEngine {
         pause()
         elapsed = 0; distance = 0; samples = []; segments = []; segIndex = 0
         segTime = 0; offset = 0; lastSecond = -1; finished = false
+        usedPlan = false; regulator = nil
     }
 
     /// Läuft per Timer und bei jedem Messwert, dadurch auch bei gesperrtem Bildschirm.
@@ -369,11 +537,16 @@ final class RideEngine {
         } else {
             relief = false; lowSince = nil
         }
+        if settings.mode == .heart {
+            let pedalling = power.map { Double($0) >= 0.7 * Double(target) } ?? true
+            regulator?.step(heart: heart, settings: settings, mayRaise: pedalling && !relief, now: now)
+        }
         let second = Int(elapsed)
         if second > lastSecond {
             lastSecond = second
             samples.append(Sample(time: now, power: power, cadence: cadence, heart: heart,
-                                  speed: speed, distance: distance, target: target))
+                                  speed: speed, distance: distance, target: target,
+                                  heartTarget: settings.mode == .heart ? settings.heartTarget : nil, second: second))
         }
     }
 

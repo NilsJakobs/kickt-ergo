@@ -21,6 +21,8 @@ final class AppModel: ObservableObject {
     private var timer: Timer?
     private var demoPower = 90.0
     private var demoTicks = 0
+    private var demoHeart = 80.0
+    private static let needsPulse = "Für das Training nach Puls bitte zuerst den Pulsgurt verbinden und anlegen."
     private var savedSeconds = 0
 
     var canRide: Bool { connected || demo }
@@ -94,6 +96,10 @@ final class AppModel: ObservableObject {
         timer = t
         if ProcessInfo.processInfo.arguments.contains("--demo") {   // für Screenshots im Simulator
             startDemo()
+            if ProcessInfo.processInfo.arguments.contains("--puls") {
+                ride.setHeart(80, Date())
+                setMode(.heart)
+            }
             toggleRide()
         }
     }
@@ -110,7 +116,8 @@ final class AppModel: ObservableObject {
                 demoPower += (goal - demoPower) * 0.35
                 ride.setPower(Int(demoPower + Double.random(in: -5...5)), now)
                 ride.setCadence(Double.random(in: 86...91), now)
-                ride.setHeart(Int(95 + demoPower * 0.25), now)
+                demoHeart += (68 + 0.45 * demoPower - demoHeart) * 0.012
+                ride.setHeart(Int(demoHeart.rounded()), now)
                 ride.setSpeed(31)
             }
         }
@@ -142,6 +149,7 @@ final class AppModel: ObservableObject {
 
     func update(_ change: (inout Settings) -> Void) {
         change(&ride.settings)
+        ride.settings.tidy()
         persist()
         apply()
         objectWillChange.send()
@@ -152,13 +160,30 @@ final class AppModel: ObservableObject {
         apply()
         objectWillChange.send()
     }
+    func setMode(_ m: Mode) {
+        if m == .heart && ride.running && ride.heart == nil {
+            say(Self.needsPulse, true)
+        } else {
+            ride.setMode(m, Date())
+            if isError && canRide { say(m == .heart ? "Training nach Puls gewählt." : "Modus geändert.") }
+        }
+        persist()
+        apply()
+        objectWillChange.send()
+    }
     func toggleRide() {
+        if !ride.running && ride.settings.mode == .heart && ride.heart == nil {
+            say(Self.needsPulse, true)
+            return
+        }
         if ride.running {
             ride.tick(Date())
             ride.pause()
             writeFile()
         } else if !ride.start(Date()) {
             say("Der Plan ist leer. Trag mindestens einen Abschnitt mit Minuten ein.", true)
+        } else if isError {
+            say("Fahrt läuft.")
         }
         apply()
         objectWillChange.send()
@@ -204,6 +229,7 @@ final class AppModel: ObservableObject {
         }
         demo = true
         demoPower = 90
+        demoHeart = 80
         say("Demo: simulierte Werte, kein Trainer verbunden.")
     }
     func stopDemo() {

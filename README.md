@@ -8,4 +8,5 @@ Adresse: https://nilsjakobs.github.io/kickt-ergo/
 - Android, Windows, Mac: in Chrome oder Edge öffnen
 
 Tasten am Zwift Ride: rechts schalten +5 W, links −5 W, Steuerkreuz hoch/runter ±25 W, A startet und pausiert.
+Beim Training nach Puls ändern sie den Ziel-Puls. Dafür ist ein Bluetooth-Pulsgurt nötig.
 Ab Firmware 1.3 muss der Zwift Ride einmal am Tag in der Zwift-App entsperrt werden.
