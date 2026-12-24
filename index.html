@@ -48,6 +48,9 @@ input[type=number]{width:100%;min-height:46px;background:var(--panel);border:1px
 #sum{color:var(--dim)}
 .modes button{padding:4px}
 .one{display:grid;grid-template-columns:1fr 110px;gap:8px;align-items:center}
+.ride{display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.ride .bar{grid-column:1/-1}
+#rides h2{font-size:19px;margin-bottom:8px}
 #report{display:grid;gap:14px;border-top:1px solid var(--line);padding-top:14px}
 #report h2{font-size:19px}
 .facts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 8px}
@@ -94,6 +97,8 @@ input[type=number]{width:100%;min-height:46px;background:var(--panel);border:1px
   <p id="sum"></p>
   <section id="report" hidden></section>
 
+  <section id="rides" hidden></section>
+
   <div class="modes" id="modes">
     <button data-m="manual" aria-pressed="true">Feste Leistung</button>
     <button data-m="interval" aria-pressed="false">Intervalle</button>
@@ -124,7 +129,7 @@ input[type=number]{width:100%;min-height:46px;background:var(--panel);border:1px
 "use strict";
 const $=id=>document.getElementById(id);
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=7;
+const VER=8;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -538,7 +543,7 @@ function start(auto){
   if($('msg').className)say('Fahrt läuft.');
   run=true;last=now();low=false;lowAt=0;wake();apply();ui();
 }
-function pause(){if(!run)return;run=false;low=false;if(lock)lock.release().catch(()=>{});apply();ui()}
+function pause(){if(!run)return;run=false;keep();low=false;if(lock)lock.release().catch(()=>{});apply();ui()}
 $('go').onclick=()=>run?pause():start();
 function nextSeg(over=0){
   segI++;segT=over;
@@ -549,7 +554,7 @@ $('skip').onclick=()=>{if(segs.length)nextSeg()};
 $('reset').onclick=()=>{
   if(!saved&&!$('reset').dataset.sure){$('reset').dataset.sure=1;$('reset').textContent='Wirklich verwerfen?';setTimeout(()=>{delete $('reset').dataset.sure;$('reset').textContent='Neue Fahrt'},4000);return}
   delete $('reset').dataset.sure;$('reset').textContent='Neue Fahrt';
-  pause();elapsed=0;rec=[];lastSample=-1;dist=0;segs=[];segI=0;segT=0;offset=0;saved=true;usedPlan=false;hr.w=null;hr.alarm='';store();ui();
+  pause();keep();keptN=0;elapsed=0;rec=[];lastSample=-1;dist=0;segs=[];segI=0;segT=0;offset=0;saved=true;usedPlan=false;hr.w=null;hr.alarm='';store();ui();
 };
 function tick(){ // läuft per Timer und bei jedem Messwert, damit es auch im Hintergrund weitergeht
   const n=now();
@@ -564,7 +569,7 @@ function tick(){ // läuft per Timer und bei jedem Messwert, damit es auch im Hi
     }else if(low){low=false;apply()}
     if(cfg.mode==='hr')hrStep(n);
     const s=Math.floor(elapsed);
-    if(run&&s>lastSample){lastSample=s;rec.push({t:n,e:s,p:live.p,c:live.c,h:live.h,v:live.v,d:dist,w:target(),t2:cfg.mode==='hr'?cfg.hrT:null});saved=false}
+    if(run&&s>lastSample){lastSample=s;rec.push({t:n,e:s,p:live.p,c:live.c,h:live.h,v:live.v,d:dist,w:target(),t2:cfg.mode==='hr'?cfg.hrT:null});saved=false;if(s%15===0)keep()}
   }
   if(live.p!=null&&(!hist.length||n-hist[hist.length-1].t>200))hist.push({t:n,p:live.p});
   while(hist.length&&n-hist[0].t>3000)hist.shift();
@@ -584,7 +589,7 @@ function ui(){
   $('presets').hidden=cfg.mode!=='manual';$('hrset').hidden=cfg.mode!=='hr';
   document.querySelectorAll('[data-d]').forEach(b=>{const d=+b.dataset.d,v=cfg.mode==='hr'?Math.sign(d)*(Math.abs(d)>5?5:1):d;
     b.textContent=(v>0?'+':'−')+Math.abs(v);b.setAttribute('aria-label',`${Math.abs(v)} ${cfg.mode==='hr'?'Schläge':'Watt'} ${v>0?'mehr':'weniger'}`)});
-  report();
+  report();rides();
   $('iv').hidden=!iv||act;
   const pl=plan();$('total').textContent='Gesamt '+fmt(pl.reduce((a,s)=>a+s.d,0));
   draw();
@@ -706,7 +711,7 @@ $('mpc').checked=cfg.mpc;$('mpc').onchange=()=>{cfg.mpc=$('mpc').checked;hr.x=nu
 $('guard').checked=cfg.guard;$('guard').onchange=()=>{cfg.guard=$('guard').checked;store()};
 
 /* ---------- Export ---------- */
-function tcx(){
+function tcx(rec,elapsed,dist){
   const iso=t=>new Date(t).toISOString(),ps=rec.filter(r=>r.p!=null);
   const pts=rec.map(r=>`<Trackpoint><Time>${iso(r.t)}</Time><DistanceMeters>${r.d.toFixed(1)}</DistanceMeters>`+
     (r.h?`<HeartRateBpm><Value>${Math.round(r.h)}</Value></HeartRateBpm>`:'')+
@@ -718,25 +723,94 @@ function tcx(){
 ${pts}
 </Track></Lap></Activity></Activities></TrainingCenterDatabase>`;
 }
-$('save').onclick=async()=>{
-  const name='Kickr_'+new Date(rec[0].t).toISOString().slice(0,16).replace(/[:T]/g,'-')+'.tcx',xml=tcx();
-  if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&navigator.canShare){ // iPhone: Teilen-Menü statt Download
-    const file=new File([xml],name,{type:'application/octet-stream'});
-    if(navigator.canShare({files:[file]}))try{await navigator.share({files:[file]});saved=true;return}
-    catch(e){if(e.name==='AbortError')return}
+const nameOf=t=>{const d=new Date(t),z=n=>String(n).padStart(2,'0');return`Kickr_${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}.tcx`};
+async function exportTcx(rec,elapsed,dist){ // true, wenn die Datei übergeben wurde
+  const name=nameOf(rec[0].t),xml=tcx(rec,elapsed,dist);let reason='Teilen wird nicht unterstützt';
+  if(IOS){
+    if(navigator.share)for(const [n,type] of [[name,'application/octet-stream'],[name,'application/xml'],[name+'.txt','text/plain']]){
+      const file=new File([xml],n,{type});
+      if(navigator.canShare&&!navigator.canShare({files:[file]})){reason='Dateityp abgelehnt';continue}
+      try{await navigator.share({files:[file]});return true}
+      catch(e){if(e&&e.name==='AbortError')return false;reason=detail(e);break}
+    }
+    say(`Dieser Browser gibt die Datei nicht weiter (${reason}). Die Fahrt ist unter „Letzte Fahrten“ gesichert. Tippe dort auf „Für Safari kopieren“.`,true);
+    return false;
   }
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([xml],{type:'application/vnd.garmin.tcx+xml'}));
-  a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);saved=true;
-};
+  a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  return true;
+}
+$('save').onclick=()=>exportTcx(rec,elapsed,dist);
+
+/* ---------- Fahrten im Browser sichern ---------- */
+const RIDE='fahrt-',rn=x=>x==null?null:Math.round(x);
+const pack=(rec,elapsed,dist)=>({t0:rec[0].t,el:rn(elapsed),di:rn(dist),r:rec.map(x=>[rn((x.t-rec[0].t)/1000),x.e,rn(x.p),rn(x.c),x.h||null,x.v==null?null:Math.round(x.v*10)/10,rn(x.d),x.w])});
+const unpack=o=>o.r.map(([t,e,p,c,h,v,d,w])=>({t:o.t0+t*1000,e,p,c,h,v,d,w}));
+const rideKeys=()=>{try{return Object.keys(localStorage).filter(k=>k.startsWith(RIDE)).sort().reverse()}catch(e){return[]}};
+const readRide=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+function storeRide(key,o){
+  const text=JSON.stringify(o);
+  for(const k of rideKeys().filter(k=>k!==key).slice(11))localStorage.removeItem(k); // höchstens 12 Fahrten
+  for(;;)try{localStorage.setItem(key,text);return true}
+    catch(e){const old=rideKeys().filter(k=>k!==key).pop();if(!old)return false;localStorage.removeItem(old)} // Speicher voll: älteste weg
+}
+let keptN=0;
+function keep(){
+  if(rec.length<30||rec.length===keptN||(trainer&&trainer.kind==='demo'))return;
+  try{if(storeRide(RIDE+rec[0].t,pack(rec,elapsed,dist))){keptN=rec.length;saved=true}}catch(e){}
+}
+addEventListener('pagehide',keep);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)keep()});
+const b64=u=>{let t='';for(let i=0;i<u.length;i+=8192)t+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const through=async(u,S,f)=>new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new S(f))).arrayBuffer());
+async function copyLink(o){
+  const link=(async()=>location.origin+location.pathname+'#fahrt='+b64(await through(new TextEncoder().encode(JSON.stringify(o)),CompressionStream,'deflate-raw')))();
+  try{
+    if(window.ClipboardItem&&IOS)await navigator.clipboard.write([new ClipboardItem({'text/plain':link.then(t=>new Blob([t],{type:'text/plain'}))})]);
+    else await navigator.clipboard.writeText(await link);
+    say('Link kopiert. Öffne Safari, füge ihn in die Adresszeile ein und tippe dort bei der Fahrt auf „TCX sichern“.');
+  }catch(e){ // Zwischenablage gesperrt: Text zum Selbstkopieren
+    prompt('Bitte alles markieren und kopieren, dann in Safari öffnen:',await link);
+  }
+}
+function rides(){
+  const el=$('rides'),ks=run?[]:rideKeys();el.hidden=!ks.length;el.innerHTML='';if(!ks.length)return;
+  const h=document.createElement('h2');h.textContent='Letzte Fahrten';el.append(h);
+  for(const k of ks){
+    const o=readRide(k);if(!o||!Array.isArray(o.r)||!o.r.length)continue;
+    const mean=i=>{const v=o.r.map(x=>x[i]).filter(x=>x!=null);return v.length?Math.round(v.reduce((a,b)=>a+b,0)/v.length):null};
+    const row=document.createElement('div');row.className='ride';
+    const t=document.createElement('span');t.textContent=new Date(o.t0).toLocaleString('de-DE',{weekday:'short',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'})+' Uhr';
+    const i=document.createElement('span');i.className='lab';i.textContent=[fmt(o.el),mean(2)!=null&&mean(2)+' W',mean(4)&&'Puls '+mean(4)].filter(Boolean).join(', ');
+    const bar=document.createElement('div');bar.className='bar';
+    const btn=(x,fn)=>{const b=document.createElement('button');b.textContent=x;b.onclick=()=>fn(b);bar.append(b)};
+    btn('TCX sichern',()=>exportTcx(unpack(o),o.el,o.di));
+    if(/Bluefy/i.test(navigator.userAgent)||(IOS&&navigator.bluetooth))btn('Für Safari kopieren',()=>copyLink(o));
+    btn('Löschen',b=>{if(b.dataset.sure){localStorage.removeItem(k);if(rec.length&&k===RIDE+rec[0].t)keptN=rec.length;rides();return}b.dataset.sure=1;b.textContent='Wirklich löschen?'});
+    row.append(t,i,bar);el.append(row);
+  }
+}
+async function importLink(){ // Fahrt aus einem kopierten Link übernehmen
+  const m=location.hash.match(/^#fahrt=([\w-]+)$/);if(!m)return;
+  try{
+    const u=Uint8Array.from(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+    const o=JSON.parse(new TextDecoder().decode(await through(u,DecompressionStream,'deflate-raw')));
+    const num=x=>x===null||Number.isFinite(x);
+    if(!Number.isFinite(o.t0)||!Number.isFinite(o.el)||!Number.isFinite(o.di)||!Array.isArray(o.r)||!o.r.length||!o.r.every(x=>Array.isArray(x)&&x.length===8&&x.every(num)))throw 0;
+    storeRide(RIDE+o.t0,o);history.replaceState(null,'',location.pathname+location.search);
+    ui();say('Fahrt übernommen. Tippe unter „Letzte Fahrten“ auf „TCX sichern“.');$('rides').scrollIntoView();
+  }catch(e){say('Der Link enthält keine lesbare Fahrt. Bitte noch einmal vollständig kopieren.',true)}
+}
 addEventListener('beforeunload',e=>{if(!saved)e.preventDefault()});
 addEventListener('resize',draw);
 setInterval(()=>{tick();draw()},250);
 ui();
 $('ver').textContent='Version '+VER;
 if(!navigator.bluetooth)noBT();
+importLink();
 if(location.protocol==='https:')fetch(location.pathname,{cache:'no-store'}).then(r=>r.text()).then(t=>{ // alte Kopie im Zwischenspeicher erkennen
   const n=+(t.match(/const VER=(\d+)/)||[])[1];
-  if(n>VER&&!trainer&&!rec.length&&!location.search.includes('v='+n))location.replace(location.pathname+'?v='+n);
+  if(n>VER&&!trainer&&!rec.length&&!location.search.includes('v='+n)&&!location.hash)location.replace(location.pathname+'?v='+n);
 }).catch(()=>{});
 </script>
 </body>
