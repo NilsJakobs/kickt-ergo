@@ -155,6 +155,7 @@ nav button[aria-current=page]{background:var(--panel);color:var(--text);font-wei
   <label class="check setup"><input type="checkbox" id="beep"><span>Töne: Countdown vor jedem Intervallwechsel und Warnton, wenn Puls oder Kickr ausfallen.</span></label>
   <label class="check setup"><input type="checkbox" id="guard"><span>Entlasten bei niedriger Trittfrequenz: unter 45 U/min halbiert sich das Ziel, ab 60 U/min gilt es wieder voll.</span></label>
   <p class="lab setup">Tasten am Zwift Ride: Schalttasten und Hebel rechts +5 W, links −5 W. Steuerkreuz hoch und runter ±25 W. A startet und pausiert. Beim Training nach Puls ändern sie den Ziel-Puls um 1 oder 5 Schläge.</p>
+  <p class="lab setup" id="fw"></p>
   <p class="lab setup" id="ver"></p>
   <section id="rides">
     <p id="rmsg" class="lab" role="status"></p>
@@ -169,7 +170,7 @@ nav button[aria-current=page]{background:var(--panel);color:var(--text);font-wei
 "use strict";
 const $=id=>document.getElementById(id);
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=11;
+const VER=12;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -209,6 +210,23 @@ const send=(c,d)=>{ // nicht jeder Browser kennt alle Schreibarten
   if(c.properties&&c.properties.write===false&&c.writeValueWithoutResponse)return c.writeValueWithoutResponse(d);
   return c.writeValueWithResponse?c.writeValueWithResponse(d):c.writeValue(d);
 };
+/* Firmware aus dem Standarddienst „Geräteinformationen“, stört die Verbindung nie */
+const INFO=0x180A,FW={};
+async function readFw(kind,g){
+  let v='';
+  try{v=await limit((async()=>{
+    const c=await(await g.getPrimaryService(INFO)).getCharacteristic(0x2A26),d=await c.readValue();
+    return new TextDecoder().decode(new Uint8Array(d.buffer,d.byteOffset,d.byteLength)).replace(/[^\w.\-+ ]/g,'').trim();
+  })(),3000)}catch(e){}
+  FW[kind]=v;fwUi();return v;
+}
+const locks=v=>{const m=/^(\d+)\.(\d+)/.exec(v||'');return m?+m[1]>1||(+m[1]===1&&+m[2]>=3):null}; // Zwift Ride ab 1.3
+function fwUi(){
+  const a=[];
+  if('ride' in FW)a.push(FW.ride?`Zwift Ride ${FW.ride}`+(locks(FW.ride)?' (braucht täglich eine Freischaltung in der Zwift-App)':' (Tasten ohne Freischaltung nutzbar, bitte nicht aktualisieren)'):'Zwift Ride nicht lesbar, bitte einmal trennen und neu auswählen');
+  if(FW.kickr)a.push('Kickr '+FW.kickr);
+  $('fw').textContent=a.length?'Firmware: '+a.join('. ')+'.':'';
+}
 let tab='drive';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const now=()=>Date.now();
@@ -358,6 +376,7 @@ async function open(dev){
     if(r)try{const d=await r.readValue();const lo=d.getInt16(0,true),hi=d.getInt16(2,true);if(hi>lo&&hi>=100)range={min:Math.max(0,lo),max:hi}}catch(e){}
   }
   step='Messwerte abonnieren';
+  await readFw('kickr',g);
   const bd=await chr(fs,0x2AD2);if(bd)await sub(bd,dv=>gotBike(parseBike(dv)));
   const pm=await chr(ps,0x2A63);if(pm)await sub(pm,dv=>gotPower(parsePower(dv)));
   return t;
@@ -406,7 +425,7 @@ $('conn').onclick=async()=>{
   if(noBT())return;
   step='Geräteauswahl';
   try{
-    const dev=await pick('kickr',CPS,'KICKR',[{services:[FTMS]},{services:[CPS]},{namePrefix:'KICKR'},{namePrefix:'Wahoo'}],[FTMS,CPS,WAHOO_SVC]);
+    const dev=await pick('kickr',CPS,'KICKR',[{services:[FTMS]},{services:[CPS]},{namePrefix:'KICKR'},{namePrefix:'Wahoo'}],[FTMS,CPS,WAHOO_SVC,INFO]);
     await linkTrainer(dev);
   }catch(e){
     if(step==='Geräteauswahl'&&cancelled(e))say(IOS?why(e):'Kein Trainer ausgewählt.');
@@ -509,7 +528,8 @@ const zr=keeper(async d=>{
     if(n)await sleep(800);
     for(const u of [ZR,ZR_OLD])if(!s)try{s=await g.getPrimaryService(u)}catch(e){}
   }
-  if(!s)throw Object.assign(new Error('Der Zwift Ride gibt seine Tasten nicht frei. Ab Firmware 1.3 musst du ihn einmal am Tag in der Zwift-App entsperren und Zwift danach schließen.'),{locked:d.gatt.connected!==false});
+  const fw=await readFw('ride',g);
+  if(!s)throw Object.assign(new Error('Der Zwift Ride gibt seine Tasten nicht frei'+(fw?` (Firmware ${fw})`:'')+'. Ab Firmware 1.3 musst du ihn einmal am Tag in der Zwift-App entsperren und Zwift danach schließen.'),{locked:d.gatt.connected!==false});
   const listen=async n=>{const c=await s.getCharacteristic(zrChar(n));c.addEventListener('characteristicvaluechanged',e=>zrData(e.target.value));await c.startNotifications()};
   await listen(2);await listen(4);
   const rx=await s.getCharacteristic(zrChar(3)),hi=new TextEncoder().encode('RideOn');
@@ -519,7 +539,7 @@ $('zrconn').onclick=async()=>{
   if(zr.want){zr.stop();return}
   if(noBT())return;
   try{
-    await zr.link(await pick('ride',ZR,'Zwift',[{services:[ZR]},{namePrefix:'Zwift'}],[ZR,ZR_OLD]));
+    await zr.link(await pick('ride',ZR,'Zwift',[{services:[ZR]},{namePrefix:'Zwift'}],[ZR,ZR_OLD,INFO]));
     say('Zwift Ride verbunden. Rechts schalten: +5 W, links: −5 W.');
   }catch(e){if(!cancelled(e))say('Zwift Ride: '+why(e),true);else if(IOS)say(why(e))}
 };
