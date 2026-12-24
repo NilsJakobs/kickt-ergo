@@ -20,6 +20,7 @@ button:disabled{opacity:.45;cursor:default}
 .primary:active{background:#d99f2b}
 .bar{display:flex;gap:8px;flex-wrap:wrap}
 .bar button{flex:1 1 130px}
+#all{flex-basis:100%}
 #msg{color:var(--dim);min-height:1.4em}
 #msg.err{color:var(--warn)}
 .target{display:grid;grid-template-columns:76px 1fr 76px;gap:10px;align-items:stretch}
@@ -76,6 +77,7 @@ nav button[aria-current=page]{background:var(--panel);color:var(--text);font-wei
 <body data-tab="drive">
 <main>
   <div class="bar">
+    <button id="all" class="primary" hidden>Alle verbinden</button>
     <button id="conn" class="primary">Kickr verbinden</button>
     <button id="hrconn">Pulsgurt verbinden</button>
     <button id="zrconn">Zwift Ride verbinden</button>
@@ -145,7 +147,7 @@ nav button[aria-current=page]{background:var(--panel);color:var(--text);font-wei
 "use strict";
 const $=id=>document.getElementById(id);
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=9;
+const VER=10;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -343,6 +345,17 @@ const noBT=()=>{
   say(!window.isSecureContext?'Bluetooth braucht eine https-Adresse oder die lokal geöffnete Datei in Chrome am Computer.':'Dieser Browser kann kein Web Bluetooth. Nimm Chrome oder Edge, auf dem iPhone die App „Bluefy“.',true);
   return true;
 };
+async function linkTrainer(dev){
+  userClosed=false;
+  if(device!==dev){device=dev;dev.addEventListener('gattserverdisconnected',onLost)}
+  reconnecting=true;say('Verbinde …');$('conn').disabled=true;
+  try{await use(dev)}catch(e){ // zweiter Versuch, der erste scheitert oft beim Aufwachen
+    say('Erster Versuch fehlgeschlagen, ich probiere es noch einmal …');
+    try{dev.gatt.disconnect()}catch(_){}
+    await sleep(1500);await use(dev);
+  }
+  remember('kickr',dev);
+}
 $('conn').onclick=async()=>{
   if(trainer){
     pause();
@@ -353,14 +366,7 @@ $('conn').onclick=async()=>{
   step='Geräteauswahl';
   try{
     const dev=await pick('kickr',CPS,'KICKR',[{services:[FTMS]},{services:[CPS]},{namePrefix:'KICKR'},{namePrefix:'Wahoo'}],[FTMS,CPS,WAHOO_SVC]);
-    userClosed=false;
-    if(device!==dev){device=dev;dev.addEventListener('gattserverdisconnected',onLost)}
-    reconnecting=true;say('Verbinde …');$('conn').disabled=true;
-    try{await use(dev)}catch(e){ // zweiter Versuch, der erste scheitert oft beim Aufwachen
-      say('Erster Versuch fehlgeschlagen, ich probiere es noch einmal …');
-      try{dev.gatt.disconnect()}catch(_){}
-      await sleep(1500);await use(dev);
-    }
+    await linkTrainer(dev);
   }catch(e){
     if(step==='Geräteauswahl'&&cancelled(e))say(IOS?why(e):'Kein Trainer ausgewählt.');
     else{userClosed=true;try{device&&device.gatt.disconnect()}catch(_){}
@@ -370,21 +376,25 @@ $('conn').onclick=async()=>{
 };
 
 /* ---------- Bluetooth: Pulsgurt ---------- */
+let hrOn=false;const hrBound=new WeakSet();
+async function linkHr(d){
+  const link=async()=>{
+    const c=await(await(await d.gatt.connect()).getPrimaryService(0x180D)).getCharacteristic(0x2A37);
+    c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;put('h',v.getUint8(0)&1?v.getUint16(1,true):v.getUint8(1))});
+    await c.startNotifications();hrOn=true;$('hrconn').textContent='Puls: '+(d.name||'verbunden');recallUi();
+  };
+  await link();
+  if(!hrBound.has(d)){hrBound.add(d);d.addEventListener('gattserverdisconnected',async()=>{
+    if(!hrOn)return;
+    hrOn=false;$('hrconn').textContent='Pulsgurt verbinden';recallUi();
+    for(let i=0;i<20&&!hrOn;i++){await sleep(3000);if(hrOn)return;try{await link();return}catch(e){}}
+  })}
+  remember('puls',d);
+}
 $('hrconn').onclick=async()=>{
   if(noBT())return;
-  try{
-    const d=await navigator.bluetooth.requestDevice({filters:[{services:[0x180D]}]});
-    const link=async()=>{
-      const c=await(await(await d.gatt.connect()).getPrimaryService(0x180D)).getCharacteristic(0x2A37);
-      c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;put('h',v.getUint8(0)&1?v.getUint16(1,true):v.getUint8(1))});
-      await c.startNotifications();$('hrconn').textContent='Puls: '+(d.name||'verbunden');
-    };
-    d.addEventListener('gattserverdisconnected',async()=>{
-      $('hrconn').textContent='Pulsgurt verbinden';
-      for(let i=0;i<20;i++){await sleep(3000);try{await link();return}catch(e){}}
-    });
-    await link();
-  }catch(e){if(!cancelled(e))say('Pulsgurt: '+why(e),true)}
+  try{await linkHr(await navigator.bluetooth.requestDevice({filters:[{services:[0x180D]}]}))}
+  catch(e){if(!cancelled(e))say('Pulsgurt: '+why(e),true)}
 };
 
 /* ---------- Bluetooth: Tasten des Zwift Ride ---------- */
@@ -434,21 +444,68 @@ async function zrOpen(d){
   await(rx.writeValueWithoutResponse&&rx.properties&&rx.properties.writeWithoutResponse?rx.writeValueWithoutResponse(hi):send(rx,hi));
   $('zrconn').textContent='Zwift Ride trennen';
 }
+async function linkRide(d){
+  zrStop=false;$('zrconn').textContent='Verbinde …';
+  if(!d.zrBound){d.zrBound=true;d.addEventListener('gattserverdisconnected',async()=>{
+    zrHeld=new Set();$('zrconn').textContent='Zwift Ride verbinden';
+    for(let i=0;i<40&&!zrStop&&zr===d;i++){await sleep(2000);if(zrStop||zr!==d)return;try{await zrOpen(d);return}catch(e){}}
+    if(zr===d)zr=null;
+  })}
+  await zrOpen(d);zr=d;
+  remember('ride',d);recallUi();
+}
 $('zrconn').onclick=async()=>{
   if(zr){zrStop=true;const d=zr;zr=null;d.gatt.disconnect();$('zrconn').textContent='Zwift Ride verbinden';return}
   if(noBT())return;
   try{
     const d=await pick('ride',ZR,'Zwift',[{services:[ZR]},{namePrefix:'Zwift'}],[ZR,ZR_OLD]);
-    zrStop=false;$('zrconn').textContent='Verbinde …';
-    if(!d.zrBound){d.zrBound=true;d.addEventListener('gattserverdisconnected',async()=>{
-      zrHeld=new Set();$('zrconn').textContent='Zwift Ride verbinden';
-      for(let i=0;i<40&&!zrStop&&zr===d;i++){await sleep(2000);if(zrStop||zr!==d)return;try{await zrOpen(d);return}catch(e){}}
-      if(zr===d)zr=null;
-    })}
-    await zrOpen(d);zr=d;
+    await linkRide(d);
     say('Zwift Ride verbunden. Rechts schalten: +5 W, links: −5 W.');
   }catch(e){zr=null;$('zrconn').textContent='Zwift Ride verbinden';if(!cancelled(e))say('Zwift Ride: '+why(e),true);else if(IOS)say(why(e))}
 };
+
+/* ---------- Gemerkte Geräte wiederfinden, soweit der Browser das kann ---------- */
+const DEV={kickr:['Kickr',()=>!!trainer,linkTrainer],puls:['Pulsgurt',()=>hrOn,linkHr],ride:['Zwift Ride',()=>!!zr,linkRide]};
+const known=k=>{try{return JSON.parse(localStorage.getItem('geraet-'+k))}catch(e){return null}};
+function remember(k,d){try{localStorage.setItem('geraet-'+k,JSON.stringify({id:d.id,name:d.name||''}))}catch(e){}}
+const canRecall=()=>!!(navigator.bluetooth&&typeof navigator.bluetooth.getDevices==='function');
+let recalling=false;
+function recallUi(){
+  $('all').hidden=!canRecall()||recalling||run||!Object.keys(DEV).some(k=>known(k)&&!DEV[k][1]());
+}
+const limit=(p,ms)=>{let t;return Promise.race([p,new Promise((_,no)=>t=setTimeout(()=>no(new Error('Zeitüberschreitung')),ms))]).finally(()=>clearTimeout(t))};
+async function seen(d){ // Chrome verlangt vor dem Verbinden ein Lebenszeichen des Geräts
+  if(typeof d.watchAdvertisements!=='function')return;
+  const stop=new AbortController();
+  const hit=new Promise(ok=>d.addEventListener('advertisementreceived',ok,{once:true}));
+  try{await d.watchAdvertisements({signal:stop.signal})}catch(e){return}
+  try{await limit(hit,12000)}finally{stop.abort()}
+}
+async function recall(){
+  if(!canRecall()||recalling||run)return;
+  const need=Object.keys(DEV).filter(k=>known(k)&&!DEV[k][1]());if(!need.length)return;
+  recalling=true;recallUi();const missing=[],ok=[];
+  try{
+    const list=await limit(navigator.bluetooth.getDevices(),5000);
+    for(const k of need){
+      const [name,on,link]=DEV[k],m=known(k),d=list.find(x=>x.id===m.id)||list.find(x=>m.name&&x.name===m.name);
+      if(on())continue;
+      if(!d){missing.push(name);continue}
+      say(`Suche ${name} …`);
+      try{await seen(d);if(!on())await limit(link(d),20000);ok.push(name)}
+      catch(e){
+        missing.push(name);try{d.gatt.disconnect()}catch(_){}
+        if(k==='kickr'){userClosed=true;reconnecting=false;$('conn').disabled=false}
+        if(k==='ride'){zr=null;$('zrconn').textContent='Zwift Ride verbinden'}
+      }
+      if(k==='kickr'){reconnecting=false;$('conn').disabled=false}
+    }
+    if(missing.length)say(`${ok.length?ok.join(' und ')+' verbunden. ':''}Nicht gefunden: ${missing.join(', ')}. Einschalten oder kurz bewegen und „Alle verbinden“ tippen, sonst einzeln auswählen.`,!ok.length);
+    else if(ok.length)say(ok.join(', ')+' automatisch verbunden.');
+  }catch(e){say('Gemerkte Geräte lassen sich nicht abrufen ('+why(e)+'). Bitte einzeln verbinden.',true)}
+  recalling=false;ui();
+}
+$('all').onclick=recall;
 
 /* ---------- Demo ---------- */
 $('demo').onclick=()=>{
@@ -600,7 +657,7 @@ const hist=[];
 function ui(){
   $('conn').textContent=trainer?(trainer.kind==='demo'?'Demo beenden':'Kickr trennen'):'Kickr verbinden';
   $('conn').classList.toggle('primary',!trainer);
-  $('demo').hidden=!!trainer;
+  $('demo').hidden=!!trainer;recallUi();
   $('go').disabled=!trainer;$('go').textContent=run?'Pause':elapsed?'Weiter':'Start';
   const iv=cfg.mode==='interval',act=iv&&segs.length>0;
   $('skip').hidden=!act;$('seg').hidden=!act;
@@ -874,13 +931,13 @@ addEventListener('beforeunload',e=>{if(!saved)e.preventDefault()});
 addEventListener('resize',()=>tab==='rides'?openRide!==null&&rides():draw());
 setInterval(()=>{tick();draw()},250);
 ui();
-$('ver').textContent='Version '+VER;
+$('ver').textContent=`Version ${VER}. Geräte merken: ${canRecall()?'von diesem Browser unterstützt':'von diesem Browser nicht unterstützt'}.`;
 if(!navigator.bluetooth)noBT();
 importLink();
-if(location.protocol==='https:')fetch(location.pathname,{cache:'no-store'}).then(r=>r.text()).then(t=>{ // alte Kopie im Zwischenspeicher erkennen
+(location.protocol==='https:'?fetch(location.pathname,{cache:'no-store'}).then(r=>r.text()).then(t=>{ // alte Kopie im Zwischenspeicher erkennen
   const n=+(t.match(/const VER=(\d+)/)||[])[1];
-  if(n>VER&&!trainer&&!rec.length&&!location.search.includes('v='+n)&&!location.hash)location.replace(location.pathname+'?v='+n);
-}).catch(()=>{});
+  if(n>VER&&!trainer&&!rec.length&&!location.search.includes('v='+n)&&!location.hash){location.replace(location.pathname+'?v='+n);return true}
+}).catch(()=>{}):Promise.resolve()).then(moving=>{if(!moving)recall()});
 </script>
 </body>
 </html>
