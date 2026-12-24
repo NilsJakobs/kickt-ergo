@@ -1,0 +1,254 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+		6587F0AE4FF5FF5340CF7ACC = {
+			isa = PBXBuildFile;
+			fileRef = 2F5E81911559FC589C8EDCBA;
+		};
+		2F5E81911559FC589C8EDCBA = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = AppModel.swift;
+			sourceTree = "<group>";
+		};
+		5199628D945C80A694171382 = {
+			isa = PBXBuildFile;
+			fileRef = BF91D3C3D4E3655E30A8E684;
+		};
+		BF91D3C3D4E3655E30A8E684 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Bluetooth.swift;
+			sourceTree = "<group>";
+		};
+		66C5729B4F853571A36F0F4B = {
+			isa = PBXBuildFile;
+			fileRef = ACE4D70995B0E7E3E097AB50;
+		};
+		ACE4D70995B0E7E3E097AB50 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Core.swift;
+			sourceTree = "<group>";
+		};
+		B6BFAF7E03D3F3F937800DEE = {
+			isa = PBXBuildFile;
+			fileRef = BF8CD7821CEDE30E05493D30;
+		};
+		BF8CD7821CEDE30E05493D30 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = KickrErgoApp.swift;
+			sourceTree = "<group>";
+		};
+		74624BEF5FAB3FE67D0CD7A9 = {
+			isa = PBXBuildFile;
+			fileRef = BA1A054D995F94B012A4AA45;
+		};
+		BA1A054D995F94B012A4AA45 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.swift;
+			path = Views.swift;
+			sourceTree = "<group>";
+		};
+		A00EF708E1D0325E5045D076 = {
+			isa = PBXBuildFile;
+			fileRef = 49DB108C883C9475C37F077F;
+		};
+		49DB108C883C9475C37F077F = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder.assetcatalog;
+			path = Assets.xcassets;
+			sourceTree = "<group>";
+		};
+		9C50A554B2E0FDDB78A8662C = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = Info.plist;
+			sourceTree = "<group>";
+		};
+		D2A57DC1D883FD21FB995169 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = KickrErgo.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		FAD58DE7366495DB4650CFEF = {
+			isa = PBXGroup;
+			children = (
+				25D902C24283AB8CFBAC54DF,
+				D6E4A9B6646C62FC48BAA6DD,
+			);
+			sourceTree = "<group>";
+		};
+		25D902C24283AB8CFBAC54DF = {
+			isa = PBXGroup;
+			children = (
+				2F5E81911559FC589C8EDCBA,
+				BF91D3C3D4E3655E30A8E684,
+				ACE4D70995B0E7E3E097AB50,
+				BF8CD7821CEDE30E05493D30,
+				BA1A054D995F94B012A4AA45,
+				49DB108C883C9475C37F077F,
+				9C50A554B2E0FDDB78A8662C,
+			);
+			path = KickrErgo;
+			sourceTree = "<group>";
+		};
+		D6E4A9B6646C62FC48BAA6DD = {
+			isa = PBXGroup;
+			children = (
+				D2A57DC1D883FD21FB995169,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		8812C36AA5AE336C2A77BF63 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6587F0AE4FF5FF5340CF7ACC,
+				5199628D945C80A694171382,
+				66C5729B4F853571A36F0F4B,
+				B6BFAF7E03D3F3F937800DEE,
+				74624BEF5FAB3FE67D0CD7A9,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7287AA2C53D0A440DA9DB561 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		64E1E1CBE1CA8E88EF3A838A = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A00EF708E1D0325E5045D076,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E358EFA489F58062F10DD731 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 4FDEDDB85F44EE6EF00C9C40;
+			buildPhases = (
+				8812C36AA5AE336C2A77BF63,
+				7287AA2C53D0A440DA9DB561,
+				64E1E1CBE1CA8E88EF3A838A,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = KickrErgo;
+			productName = KickrErgo;
+			productReference = D2A57DC1D883FD21FB995169;
+			productType = "com.apple.product-type.application";
+		};
+		44C29EDB103A2872F519AD0C = {
+			isa = PBXProject;
+			attributes = { LastUpgradeCheck = 2600; };
+			buildConfigurationList = 9C95319BF274672D6EAE7EB9;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = de;
+			hasScannedForEncodings = 0;
+			knownRegions = (de, Base);
+			mainGroup = FAD58DE7366495DB4650CFEF;
+			productRefGroup = D6E4A9B6646C62FC48BAA6DD;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				E358EFA489F58062F10DD731,
+			);
+		};
+		948E4D8A2E2FAAAE0A4E4D28 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = "NO";
+				CLANG_ENABLE_MODULES = "YES";
+				CLANG_ENABLE_OBJC_ARC = "YES";
+				DEBUG_INFORMATION_FORMAT = "dwarf";
+				ENABLE_TESTABILITY = "YES";
+				IPHONEOS_DEPLOYMENT_TARGET = "16.0";
+				ONLY_ACTIVE_ARCH = "YES";
+				SDKROOT = "iphoneos";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = "5.0";
+			};
+			name = Debug;
+		};
+		F26AA40B45FEC8C161B3BCBF = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
+				CODE_SIGN_STYLE = "Automatic";
+				CURRENT_PROJECT_VERSION = "1";
+				GENERATE_INFOPLIST_FILE = "NO";
+				INFOPLIST_FILE = "KickrErgo/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = "1.0";
+				PRODUCT_BUNDLE_IDENTIFIER = "de.nils.kickrergo";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1D4FC4A7EF386FFB165F7F14 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = "NO";
+				CLANG_ENABLE_MODULES = "YES";
+				CLANG_ENABLE_OBJC_ARC = "YES";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				IPHONEOS_DEPLOYMENT_TARGET = "16.0";
+				SDKROOT = "iphoneos";
+				SWIFT_COMPILATION_MODE = "wholemodule";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = "5.0";
+				VALIDATE_PRODUCT = "YES";
+			};
+			name = Release;
+		};
+		56C43D43E582B7E13354CBB4 = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "AppIcon";
+				CODE_SIGN_STYLE = "Automatic";
+				CURRENT_PROJECT_VERSION = "1";
+				GENERATE_INFOPLIST_FILE = "NO";
+				INFOPLIST_FILE = "KickrErgo/Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = "1.0";
+				PRODUCT_BUNDLE_IDENTIFIER = "de.nils.kickrergo";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		9C95319BF274672D6EAE7EB9 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				948E4D8A2E2FAAAE0A4E4D28,
+				1D4FC4A7EF386FFB165F7F14,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		4FDEDDB85F44EE6EF00C9C40 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F26AA40B45FEC8C161B3BCBF,
+				56C43D43E582B7E13354CBB4,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+	};
+	rootObject = 44C29EDB103A2872F519AD0C;
+}
