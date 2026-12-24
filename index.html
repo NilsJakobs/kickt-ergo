@@ -112,6 +112,7 @@ input[type=number]{width:100%;min-height:46px;background:var(--panel);border:1px
     <label class="one"><span>Ziel-Puls</span><input type="number" id="hrT" min="90" max="220" inputmode="numeric"></label>
     <label class="one"><span>Höchstens Watt</span><input type="number" id="hrMax" min="50" max="800" inputmode="numeric"></label>
     <label class="one"><span>Mindestens Watt, damit startet die Fahrt</span><input type="number" id="hrMin" min="30" max="400" inputmode="numeric"></label>
+    <label class="check"><input type="checkbox" id="mpc"><span>Vorausschauend regeln (MPC): plant die nächsten 2 Minuten mit einem Modell deines Pulses. Aus: einfacher PI-Regler.</span></label>
     <p class="lab">Die App passt die Watt alle 10 Sekunden an. Bis der Ziel-Puls erreicht ist, dauert es einige Minuten.</p>
   </fieldset>
   <label class="one"><span>Dein Maximalpuls, für die Zonen</span><input type="number" id="maxHR" min="120" max="230" inputmode="numeric"></label>
@@ -123,7 +124,7 @@ input[type=number]{width:100%;min-height:46px;background:var(--panel);border:1px
 "use strict";
 const $=id=>document.getElementById(id);
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=6;
+const VER=7;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -168,7 +169,7 @@ const now=()=>Date.now();
 const fmt=s=>{s=Math.max(0,Math.round(s));const h=s/3600|0,m=(s%3600)/60|0,x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
 
 /* ---------- Einstellungen ---------- */
-const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190};
+const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true};
 let cfg={...DEF};
 try{cfg={...DEF,...JSON.parse(localStorage.getItem('kickr-ergo')||'{}')}}catch(e){}
 const store=()=>{try{localStorage.setItem('kickr-ergo',JSON.stringify(cfg))}catch(e){}};
@@ -252,10 +253,16 @@ function parsePower(dv){ // Cycling Power Measurement
   }
   return o;
 }
+let lastP={v:0,t:0};
+function putP(v){ // der Trainer meldet manchmal 1 bis 3 s lang 0 W, obwohl weiter getreten wird
+  const n=now();
+  if(v<5&&lastP.v>20&&live.c>=50&&n-lastP.t<4000){put('p',lastP.v);return}
+  lastP={v,t:n};put('p',v);
+}
 function put(k,v){live[k]=v;live['t'+k]=now()}
 let src={power:false,crank:false};
-function gotBike(o){if(o.v!=null)live.v=o.v;if(o.p!=null&&!src.power)put('p',o.p);if(o.c!=null&&!src.crank)put('c',o.c);tick()}
-function gotPower(o){src.power=true;put('p',o.p);if(o.hasCrank)src.crank=true;if(o.c!=null)put('c',o.c);tick()}
+function gotBike(o){if(o.v!=null)live.v=o.v;if(o.p!=null&&!src.power)putP(o.p);if(o.c!=null&&!src.crank)put('c',o.c);tick()}
+function gotPower(o){src.power=true;putP(o.p);if(o.hasCrank)src.crank=true;if(o.c!=null)put('c',o.c);tick()}
 
 let step='';
 async function open(dev){
@@ -430,25 +437,75 @@ $('demo').onclick=()=>{
   apply();ui();
 };
 
-/* ---------- Pulsregelung: PI-Regler in Geschwindigkeitsform, Takt 10 s ---------- */
-let hr={w:null,at:0,prev:null,sum:0,n:0,lost:0,alarm:''};
+/* ---------- Pulsregelung, Takt 10 s: wahlweise MPC oder PI-Regler in Geschwindigkeitsform ---------- */
+/* Kleiner linearer MPC: Puls = K·Watt (PT1, 1 Schritt Totzeit) + Störung, Takt 10 s, Horizont 2 min */
+const MPC={K:.25,tau:40,Ts:10,N:12,R:.06,up:8,down:-20,tauR:70};
+function mpcMake(K,tau){
+  const N=MPC.N,a=Math.exp(-MPC.Ts/tau),G=[];
+  for(let j=0;j<N;j++){G.push([]);for(let i=0;i<N;i++){const n=j-i;G[j].push(n>0?K*(1-a**n):0)}} // y nach j+1 Schritten
+  const H=G[0].map((_,p)=>G[0].map((_,q)=>G.reduce((s,g)=>s+g[p]*g[q],0)+(p===q?MPC.R:0)));
+  const M=H.map((r,i)=>[...r,...r.map((_,j)=>+(i===j))]); // Inverse, Gauß-Jordan (H ist positiv definit)
+  for(let i=0;i<N;i++){const v=M[i][i];for(let k=0;k<2*N;k++)M[i][k]/=v;
+    for(let r=0;r<N;r++)if(r!==i){const f=M[r][i];for(let k=0;k<2*N;k++)M[r][k]-=f*M[i][k]}}
+  const Hi=M.map(r=>r.slice(N));
+  return{K,a,G,Hi};
+}
+function mpcSolve(m,x,d,uOld,uNow,lim){ // liefert die nächste Änderung in Watt
+  const N=MPC.N,{K,a,G,Hi}=m,free=[];
+  let z=a*x+(1-a)*K*uOld;                // wirkt wegen der Totzeit noch mit der alten Leistung
+  for(let j=0;j<N;j++){free.push(z+d+(lim.trend||0)*Math.min(j+1,6));z=a*z+(1-a)*K*uNow}
+  const ref=free.map((_,j)=>lim.target-(lim.target-x-d)*Math.exp(-(j+1)*MPC.Ts/MPC.tauR)); // sanft ans Ziel statt sofort
+  const f=G[0].map((_,i)=>G.reduce((s,g,j)=>s+g[i]*(free[j]-ref[j]),0));
+  const A=[],b=[],cap=[];
+  const add=(row,v,max)=>{A.push(row);b.push(v);cap.push(max)};
+  for(let i=0;i<N;i++){
+    const e=G[0].map((_,k)=>+(k===i)),c=G[0].map((_,k)=>+(k<=i));
+    add(e,MPC.up,1e9);add(e.map(v=>-v),-MPC.down,1e9);
+    add(c,lim.max-uNow,1e9);add(c.map(v=>-v),uNow-lim.min,1e9);
+    add(G[i],lim.cap-free[i],20);        // Pulsgrenze weich, sonst wäre das Problem evtl. unlösbar
+  }
+  const mul=v=>Hi.map(r=>r.reduce((s,q,k)=>s+q*v[k],0)),dot=(p,q)=>p.reduce((s,v,k)=>s+v*q[k],0);
+  const HA=A.map(mul),u=mul(f).map(v=>-v),l=A.map(()=>0);
+  for(let it=0;it<200;it++){             // Hildreth-Verfahren auf dem dualen Problem
+    let ch=0;
+    for(let r=0;r<A.length;r++){
+      const q=dot(A[r],HA[r]);if(q<1e-12)continue;
+      const n=Math.min(cap[r],Math.max(0,l[r]+(dot(A[r],u)-b[r])/q)),dl=n-l[r];
+      if(dl){l[r]=n;for(let k=0;k<N;k++)u[k]-=HA[r][k]*dl;ch=Math.max(ch,Math.abs(dl)*q)}
+    }
+    if(ch<1e-4)break;
+  }
+  return Math.max(MPC.down,Math.min(MPC.up,u[0]));
+}
+let model=null;
+const hrNew=w=>({w,at:now(),prev:null,sum:0,n:0,ps:0,pn:0,lost:0,alarm:'',x:null,d:0,u:0,tr:0});
+let hr=hrNew(null);
 const hrClamp=w=>Math.min(cfg.hrMax,Math.max(cfg.hrMin,w));
-function hrInit(w){hr={w:hrClamp(w),at:now(),prev:null,sum:0,n:0,lost:0,alarm:''}}
+function hrInit(w){hr=hrNew(hrClamp(w))}
+function mpcStep(m){ // Beobachter (Modellpuls x, Störung d mit Trend), dann Optimierung über 2 Minuten
+  model=model||mpcMake(MPC.K,MPC.tau);
+  const u=hr.pn?hr.ps/hr.pn:hr.w;            // wirklich getretene Leistung
+  if(hr.x===null){hr.x=MPC.K*u;hr.d=m-hr.x;hr.tr=0}
+  else{hr.x=model.a*hr.x+(1-model.a)*MPC.K*hr.u;const i=m-hr.x-hr.d;hr.x+=.2*i;hr.d+=.3*i;hr.tr+=.3*(.3*i-hr.tr)}
+  hr.u=u;
+  return mpcSolve(model,hr.x,hr.d,u,hr.w,{target:cfg.hrT,min:Math.min(cfg.hrMin,cfg.hrMax),max:cfg.hrMax,cap:cfg.maxHR-3,trend:hr.tr});
+}
 function hrStep(n){
   const before=hr.w,h=live.h!=null&&live.h>=40?live.h:null;
   if(h===null){
-    hr.lost=hr.lost||n;hr.prev=null;hr.sum=hr.n=0;hr.at=n;
+    hr.lost=hr.lost||n;hr.prev=null;hr.x=null;hr.sum=hr.n=hr.ps=hr.pn=0;hr.at=n;
     if(n-hr.lost>10000){hr.alarm='Kein Puls, Leistung gesenkt';hr.w=hrClamp(cfg.hrMin)}
   }else if(h>=cfg.maxHR){
-    hr.lost=0;hr.alarm='Maximalpuls erreicht, Leistung gesenkt';hr.w=hrClamp(cfg.hrMin);hr.prev=null;hr.sum=hr.n=0;hr.at=n;
+    hr.lost=0;hr.alarm='Maximalpuls erreicht, Leistung gesenkt';hr.w=hrClamp(cfg.hrMin);hr.prev=null;hr.x=null;hr.sum=hr.n=hr.ps=hr.pn=0;hr.at=n;
   }else{
-    hr.lost=0;hr.sum+=h;hr.n++;
+    hr.lost=0;hr.sum+=h;hr.n++;if(live.p!=null){hr.ps+=live.p;hr.pn++}
     if(n-hr.at>=10000){
-      const m=hr.sum/hr.n,e=cfg.hrT-m;
-      let d=(hr.prev===null?0:-2*(m-hr.prev))+(Math.abs(e)<=1?0:.33*e);
-      d=Math.max(e<-10?-20:-10,Math.min(5,d));
-      if(d>0&&(low||(live.p!=null&&live.p<.7*hr.w)))d=0; // nicht hochregeln, wenn gerade nicht getreten wird
-      hr.w=hrClamp(hr.w+d);hr.prev=m;hr.sum=hr.n=0;hr.at=n;hr.alarm='';
+      const m=hr.sum/hr.n,e=cfg.hrT-m;let d;
+      if(cfg.mpc)d=mpcStep(m);
+      else{d=(hr.prev===null?0:-2*(m-hr.prev))+(Math.abs(e)<=1?0:.33*e);d=Math.max(e<-10?-20:-10,Math.min(5,d));hr.x=null}
+      const idle=live.c!=null?live.c<45:live.p!=null&&live.p<.7*hr.w;
+      if(d>0&&(low||idle))d=0; // nicht hochregeln, wenn gerade nicht getreten wird
+      hr.w=hrClamp(hr.w+d);hr.prev=m;hr.sum=hr.n=hr.ps=hr.pn=0;hr.at=n;hr.alarm='';
     }
   }
   if(Math.round(before)!==Math.round(hr.w))apply();
@@ -645,6 +702,7 @@ for(const [k,lo,hi] of [['maxHR',120,230],['hrT',90,225],['hrMax',50,800],['hrMi
     for(const x of ['maxHR','hrT','hrMax','hrMin'])$(x).value=cfg[x];store();apply();ui()};
 }
 for(const k of ['wuM','wuW','onM','onW','ofM','ofW','cdM','cdW','rep']){$(k).value=cfg[k];$(k).oninput=()=>{const v=parseFloat($(k).value);cfg[k]=isFinite(v)&&v>=0?v:0;store();ui()}}
+$('mpc').checked=cfg.mpc;$('mpc').onchange=()=>{cfg.mpc=$('mpc').checked;hr.x=null;hr.prev=null;store()};
 $('guard').checked=cfg.guard;$('guard').onchange=()=>{cfg.guard=$('guard').checked;store()};
 
 /* ---------- Export ---------- */
