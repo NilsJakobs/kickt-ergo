@@ -42,7 +42,7 @@ main{grid-template-columns:minmax(0,1fr)}
 .lab{color:var(--dim);font-size:15px}
 .vals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;border-block:1px solid var(--line);padding:12px 0}
 .vals div{text-align:center}
-.vals b{display:block;font-size:clamp(28px,8.5vw,46px);line-height:1.15;font-weight:650}
+.vals b{display:block;font-size:clamp(24px,7.8vw,46px);line-height:1.15;font-weight:650}
 .vals .p b{color:var(--power)}
 canvas{width:100%;height:130px;display:block}
 .presets{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
@@ -64,8 +64,8 @@ body[data-tab=rides] main>:not(#rides),body:not([data-tab=rides]) #rides,body[da
 #go2{min-height:58px;font-size:19px}
 #zone{height:8px;border-radius:4px;background:var(--panel);position:relative;overflow:hidden}
 #zone i{position:absolute;inset:0 auto 0 0;border-radius:4px}
-.vals.small{border-top:0;padding-top:0}
-.vals.small b,body.riding .vals.small b:not(.long){font-size:clamp(14px,4.5vw,30px)}
+.vals.small{border-top:0;padding-top:0;grid-template-columns:repeat(3,minmax(0,1fr));row-gap:12px}
+.vals.small b,body.riding .vals.small b:not(.long){font-size:clamp(17px,5.6vw,30px)}
 @media(orientation:landscape) and (max-height:520px){
   body[data-tab=live] main{max-width:none;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:20px;align-items:start}
   body[data-tab=live] #cv{grid-column:2;grid-row:1/span 6}
@@ -77,7 +77,9 @@ body[data-tab=rides] main>:not(#rides),body:not([data-tab=rides]) #rides,body[da
   body[data-tab=live] .target button{min-height:50px}
   body[data-tab=live] .vals{padding:6px 0}
   body[data-tab=live] .vals b,body.riding[data-tab=live] .vals b:not(.long){font-size:28px}
-  body[data-tab=live] .vals.small b{font-size:17px!important}
+  body[data-tab=live] .vals.small{grid-template-columns:repeat(6,minmax(0,1fr));column-gap:4px}
+  body[data-tab=live] .vals.small b{font-size:14px!important}
+  body[data-tab=live] .vals.small .lab{font-size:11px;white-space:nowrap}
 }
 #rides{display:grid;gap:14px}
 #rides h2{font-size:22px}
@@ -142,6 +144,8 @@ nav button[aria-current=page]{background:var(--panel);color:var(--text);font-wei
   <div id="zone" class="live" role="img" aria-label="Puls im Verhältnis zum Maximalpuls"><i></i></div>
   <div class="vals small live">
     <div><b id="va">–</b><span class="lab">Schnitt Watt</span></div>
+    <div><b id="vn">–</b><span class="lab">NP Watt</span></div>
+    <div><b id="vm">–</b><span class="lab">Max Watt</span></div>
     <div><b id="vb">–</b><span class="lab">Schnitt Puls</span></div>
     <div><b id="vz">–</b><span class="lab">Pulszone</span></div>
     <div><b id="vd">0,0</b><span class="lab">Kilometer</span></div>
@@ -195,7 +199,7 @@ nav button[aria-current=page]{background:var(--panel);color:var(--text);font-wei
 "use strict";
 const $=id=>document.getElementById(id);
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=13;
+const VER=14;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -839,11 +843,11 @@ function draw(){
   const zi=live.h?zoneOf(live.h):null,zb=$('zone').firstElementChild;
   $('vz').textContent=zi===null?'–':ZN[zi];zb.style.width=live.h?Math.min(100,live.h/cfg.maxHR*100)+'%':'0';if(zi!==null)zb.style.background=ZC[zi];
   $('vd').textContent=(dist/1000).toFixed(1).replace('.',',');
-  const hs=rec.filter(r=>r.h);$('vb').textContent=hs.length?Math.round(hs.reduce((a,r)=>a+r.h,0)/hs.length):'–';$('va').textContent='–';
+  const hs=rec.filter(r=>r.h);$('vb').textContent=hs.length?Math.round(hs.reduce((a,r)=>a+r.h,0)/hs.length):'–';$('va').textContent=$('vn').textContent=$('vm').textContent='–';
   if(rec.length){
     const ps=rec.filter(r=>r.p!=null).map(r=>r.p),sum=ps.reduce((a,b)=>a+b,0);
-    if(ps.length)$('va').textContent=Math.round(sum/ps.length);
-    $('sum').textContent=ps.length?`Maximum ${ps.reduce((a,b)=>Math.max(a,b),0)} W, Arbeit ${Math.round(sum/1000)} kJ`:'';
+    if(ps.length){$('va').textContent=Math.round(sum/ps.length);const np=npOf(ps);$('vn').textContent=np===null?'–':Math.round(np);$('vm').textContent=ps.reduce((a,b)=>Math.max(a,b),0)}
+    $('sum').textContent=ps.length?`Arbeit ${Math.round(sum/1000)} kJ`:'';
   }else $('sum').textContent='';
   chart();
 }
@@ -900,12 +904,18 @@ function plot(c,d,run){
 }
 
 /* ---------- Auswertung ---------- */
+function npOf(P){ // Normalized Power: 30-s-Mittel, vierte Potenz, Mittel, vierte Wurzel. Ab 2 Minuten.
+  if(P.length<120)return null;
+  let sum=0,q=0,n=0;
+  for(let i=0;i<P.length;i++){sum+=P[i];if(i>=30)sum-=P[i-30];if(i>=29){q+=(sum/30)**4;n++}}
+  return(q/n)**.25;
+}
 function analyse(a,usedPlan){
   const mean=v=>v.length?v.reduce((p,q)=>p+q,0)/v.length:null;
   const P=a.filter(x=>x.p!=null),B=a.filter(x=>x.h);
   const o={avgP:mean(P.map(x=>x.p)),maxP:P.reduce((m,x)=>Math.max(m,x.p),0),avgH:mean(B.map(x=>x.h)),maxH:B.reduce((m,x)=>Math.max(m,x.h),0),np:null,drift:null,zones:[0,0,0,0,0]};
   for(const x of B)o.zones[zoneOf(x.h)]++;
-  if(P.length>=600){let sum=0,q=0,n=0;P.forEach((x,i)=>{sum+=x.p;if(i>=30)sum-=P[i-30].p;if(i>=29){q+=(sum/30)**4;n++}});o.np=(q/n)**.25}
+  o.np=npOf(P.map(x=>x.p));
   const D=a.filter(x=>x.e>=300&&x.h&&x.p>0);
   if(!usedPlan&&D.length>=1200){const k=D.length>>1,ef=v=>mean(v.map(x=>x.p))/mean(v.map(x=>x.h));o.drift=(1-ef(D.slice(k))/ef(D.slice(0,k)))*100}
   return o;
@@ -923,7 +933,7 @@ function reportHtml(rec,usedPlan){
     return `<div class="zone"><span>${ZN[i]}<br><span class="lab">${i?(hi?lo+'–'+hi:'ab '+lo):'bis '+hi}</span></span><i style="width:${z/top*100}%;background:${ZC[i]}"></i><span>${fmt(z)}</span></div>`}).join('')+'</div>';
   const notes=[],mi=missing(rec);
   if(mi>=10)notes.push(`Lücken: ${fmt(mi)} ohne Messwerte, im Diagramm unterbrochen.`);
-  if(o.np==null)notes.push('Normalized Power erscheint ab 10 Minuten Fahrt.');
+  if(o.np==null)notes.push('Normalized Power erscheint ab 2 Minuten Fahrt.');
   if(o.drift!=null)notes.push('Pulsdrift: so viel weniger Watt pro Herzschlag in der zweiten Hälfte, ohne die ersten 5 Minuten. Unter etwa 5 % gilt als stabil.');
   else if(tot)notes.push(usedPlan?'Pulsdrift ist bei Intervallen nicht aussagekräftig und entfällt.':'Pulsdrift erscheint ab 25 Minuten gleichmäßiger Fahrt.');
   if(notes.length)h+=`<p class="lab">${notes.join(' ')}</p>`;
