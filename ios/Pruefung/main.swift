@@ -14,6 +14,30 @@ _ = pp.parse(Data([0x20, 0, 200, 0, 1, 0, 0, 0]), now: t0)
 let p2 = pp.parse(Data([0x20, 0, 200, 0, 2, 0, 0, 4]), now: t0 + 1)
 check(p2.cadence == 60 && p2.power == 200, "Trittfrequenz")
 
+// Zwift Ride: 0x23, Feld 1 = Tastenfeld (Bit 0 = gedrückt), Feld 3 = Hebel
+func keys(_ pressed: UInt32, paddle: (UInt8, Int)? = nil) -> Data {
+    var d: [UInt8] = [0x23, 0x08]
+    var v = UInt64(~pressed)
+    repeat { let x = UInt8(v & 0x7F); v >>= 7; d.append(v > 0 ? x | 0x80 : x) } while v > 0
+    if let p = paddle {
+        let z = p.1 < 0 ? -p.1 * 2 - 1 : p.1 * 2
+        var inner: [UInt8] = [0x08, p.0, 0x10]
+        if z > 127 { inner += [UInt8(z & 0x7F) | 0x80, UInt8(z >> 7)] } else { inner.append(UInt8(z)) }
+        d += [0x1A, UInt8(inner.count)] + inner
+    }
+    return Data(d)
+}
+var rb = RideButtonParser()
+check(rb.parse(keys(0)) == [], "Ride Ruhe")
+check(rb.parse(keys(0x2000)) == [.plus5], "Ride rechts")
+check(rb.parse(keys(0x2000, paddle: (1, 100))) == [], "Ride gehalten")
+check(rb.parse(keys(0)) == [], "Ride losgelassen")
+check(rb.parse(keys(0, paddle: (0, -100))) == [.minus5], "Ride Hebel links")
+check(rb.parse(keys(0x2)) == [.plus25], "Ride hoch")
+check(rb.parse(keys(0x8)) == [.minus25], "Ride runter")
+check(rb.parse(keys(0x10)) == [.toggle], "Ride A")
+check(rb.parse(Data([0x15])) == [] && rb.parse(Data([0x23, 0x08])) == [], "Ride andere Daten")
+
 let e = RideEngine()
 var now = t0
 func go(_ s: Int, cadence: Double) {

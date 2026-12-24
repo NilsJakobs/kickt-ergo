@@ -54,6 +54,7 @@ input[type=number]{width:100%;min-height:46px;background:var(--panel);border:1px
   <div class="bar">
     <button id="conn" class="primary">Kickr verbinden</button>
     <button id="hrconn">Pulsgurt verbinden</button>
+    <button id="zrconn">Zwift Ride verbinden</button>
     <button id="demo">Demo</button>
   </div>
   <p id="msg" role="status">Noch nicht verbunden. Kickr einstecken und kurz antreten.</p>
@@ -97,6 +98,7 @@ input[type=number]{width:100%;min-height:46px;background:var(--panel);border:1px
     <div class="row"><span>Wiederholungen</span><input type="number" id="rep" min="1" max="50" step="1" aria-label="Wiederholungen"><span class="head" id="total"></span></div>
   </fieldset>
   <label class="check"><input type="checkbox" id="guard"><span>Entlasten bei niedriger Trittfrequenz: unter 45 U/min halbiert sich das Ziel, ab 60 U/min gilt es wieder voll.</span></label>
+  <p class="lab">Tasten am Zwift Ride: Schalttasten und Hebel rechts +5 W, links −5 W. Steuerkreuz hoch und runter ±25 W. A startet und pausiert.</p>
 </main>
 <script>
 "use strict";
@@ -288,6 +290,69 @@ $('hrconn').onclick=async()=>{
   }catch(e){if(e.name!=='NotFoundError')say('Pulsgurt: '+e.message,true)}
 };
 
+/* ---------- Bluetooth: Tasten des Zwift Ride ---------- */
+const ZR=0xFC82,ZR_OLD='00000001-19ca-4651-86e5-fa29dcdd09d1',zrChar=n=>`0000000${n}-19ca-4651-86e5-fa29dcdd09d1`;
+// Bits im Tastenfeld, 0 bedeutet gedrückt
+const ZR_KEYS={p5:0x2000|0x4000|0x10000,m5:0x200|0x400|0x800,p25:0x2,m25:0x8,toggle:0x10};
+const ZR_DO={p5:()=>bump(5),m5:()=>bump(-5),p25:()=>bump(25),m25:()=>bump(-25),toggle:()=>run?pause():start()};
+let zrHeld=new Set();
+function zrParse(dv,held){ // liefert die gerade gedrückten Aktionen oder null
+  const b=new Uint8Array(dv.buffer,dv.byteOffset,dv.byteLength);
+  if(b[0]!==0x23)return null;
+  let map=null;const pad={};
+  const walk=(i,end,fn)=>{
+    const varint=()=>{let v=0,m=1,x;do{if(i>=end)throw 0;x=b[i++];v+=(x&127)*m;m*=128}while(x&128);return v};
+    while(i<end){
+      const k=varint(),f=Math.floor(k/8),t=k&7;
+      if(t===0)fn(f,varint());
+      else if(t===2){const n=varint();if(i+n>end)throw 0;fn(f,null,i,i+n);i+=n}
+      else if(t===5)i+=4;else if(t===1)i+=8;else throw 0;
+    }
+  };
+  try{walk(1,b.length,(f,v,s,e)=>{
+    if(f===1&&v!==null)map=v>>>0;
+    if(f===3&&v===null){let loc=0,val=0;walk(s,e,(g,w)=>{if(g===1)loc=w;if(g===2)val=w%2?-(w+1)/2:w/2});pad[loc]=Math.abs(val)}
+  })}catch(e){return null}
+  if(map===null)return null;
+  const on=new Set();
+  for(const k in ZR_KEYS)if((~map&ZR_KEYS[k])!==0)on.add(k);
+  if((pad[1]||0)>=(held.has('p5')?20:40))on.add('p5');
+  if((pad[0]||0)>=(held.has('m5')?20:40))on.add('m5');
+  return on;
+}
+function zrData(dv){
+  const on=zrParse(dv,zrHeld);if(!on)return;
+  const fresh=[...on].filter(k=>!zrHeld.has(k));zrHeld=on;
+  for(const k of fresh)ZR_DO[k]();
+}
+let zr=null,zrStop=false;
+async function zrOpen(d){
+  const g=await d.gatt.connect();let s=null;
+  for(const u of [ZR,ZR_OLD])if(!s)try{s=await g.getPrimaryService(u)}catch(e){}
+  if(!s){zrStop=true;g.disconnect();throw new Error('Der Zwift Ride gibt seine Tasten nicht frei. Ab Firmware 1.3 musst du ihn einmal am Tag in der Zwift-App entsperren und Zwift danach schließen.')}
+  zrHeld=new Set();
+  const listen=async(n)=>{const c=await s.getCharacteristic(zrChar(n));c.addEventListener('characteristicvaluechanged',e=>zrData(e.target.value));await c.startNotifications()};
+  await listen(2);await listen(4);
+  const rx=await s.getCharacteristic(zrChar(3)),hi=new TextEncoder().encode('RideOn');
+  await(rx.properties.writeWithoutResponse?rx.writeValueWithoutResponse(hi):rx.writeValueWithResponse(hi));
+  $('zrconn').textContent='Zwift Ride trennen';
+}
+$('zrconn').onclick=async()=>{
+  if(zr){zrStop=true;const d=zr;zr=null;d.gatt.disconnect();$('zrconn').textContent='Zwift Ride verbinden';return}
+  if(noBT())return;
+  try{
+    const d=await navigator.bluetooth.requestDevice({filters:[{services:[ZR]},{namePrefix:'Zwift'}],optionalServices:[ZR,ZR_OLD]});
+    zrStop=false;$('zrconn').textContent='Verbinde …';
+    if(!d.zrBound){d.zrBound=true;d.addEventListener('gattserverdisconnected',async()=>{
+      zrHeld=new Set();$('zrconn').textContent='Zwift Ride verbinden';
+      for(let i=0;i<40&&!zrStop&&zr===d;i++){await sleep(2000);if(zrStop||zr!==d)return;try{await zrOpen(d);return}catch(e){}}
+      if(zr===d)zr=null;
+    })}
+    await zrOpen(d);zr=d;
+    say('Zwift Ride verbunden. Rechts schalten: +5 W, links: −5 W.');
+  }catch(e){zr=null;$('zrconn').textContent='Zwift Ride verbinden';if(e.name!=='NotFoundError')say(e.message,true)}
+};
+
 /* ---------- Demo ---------- */
 $('demo').onclick=()=>{
   if(trainer)return;
@@ -394,12 +459,12 @@ function chart(){
   const line=(k,col,w)=>{g.strokeStyle=col;g.lineWidth=w;g.beginPath();let up=true;d.forEach((x,i)=>{if(x[k]==null){up=true;return}up?g.moveTo(X(i),Y(x[k])):g.lineTo(X(i),Y(x[k]));up=false});g.stroke()};
   line('p','#7fd0e0',2);line('w','#f5b83d',2);
 }
-document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{
-  const d=+b.dataset.d;
+function bump(d){
   if(cfg.mode==='interval'){if(!segs.length){say('Im Intervallmodus stellst du die Watt unten ein, während der Fahrt verschieben die Tasten den ganzen Plan.');return}offset+=d}
   else{cfg.watt=clamp(cfg.watt+d);store()}
   apply();draw();
-});
+}
+document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>bump(+b.dataset.d));
 [100,125,150,175,200,250].forEach(w=>{const b=document.createElement('button');b.textContent=w+' W';b.onclick=()=>{cfg.watt=clamp(w);store();apply();draw()};$('presets').append(b)});
 for(const b of $('modes').children)b.onclick=()=>{
   if(b.dataset.m==='interval'&&elapsed){say('Für Intervalle bitte zuerst „Neue Fahrt“ wählen.',true);return}

@@ -122,6 +122,85 @@ func parseReply(_ data: Data, _ proto: TrainerProtocol) -> Reply? {
     }
 }
 
+// MARK: - Tasten des Zwift Ride
+
+enum RideAction: CaseIterable {
+    case plus5, minus5, plus25, minus25, toggle
+
+    /// Bits im Tastenfeld, ein gelöschtes Bit bedeutet gedrückt
+    var mask: UInt32 {
+        switch self {
+        case .plus5: return 0x2000 | 0x4000 | 0x10000   // Schalttasten rechts
+        case .minus5: return 0x200 | 0x400 | 0x800      // Schalttasten links
+        case .plus25: return 0x2                        // Steuerkreuz hoch
+        case .minus25: return 0x8                       // Steuerkreuz runter
+        case .toggle: return 0x10                       // A
+        }
+    }
+}
+
+struct RideButtonParser {
+    private var held: Set<RideAction> = []
+
+    /// Liefert nur neu gedrückte Tasten, gehaltene lösen nicht erneut aus.
+    mutating func parse(_ data: Data) -> [RideAction] {
+        let b = [UInt8](data)
+        guard b.first == 0x23, let fields = Self.fields(b[1...]) else { return [] }
+        var map: UInt32?
+        var paddles: [UInt64: Int] = [:]
+        for f in fields {
+            if f.number == 1, let v = f.value { map = UInt32(truncatingIfNeeded: v) }
+            if f.number == 3, let sub = f.bytes, let inner = Self.fields(sub) {
+                let place = inner.first { $0.number == 1 }?.value ?? 0
+                let raw = inner.first { $0.number == 2 }?.value ?? 0
+                paddles[place] = Int(truncatingIfNeeded: (raw >> 1) + (raw & 1))   // Betrag, Zickzack-kodiert
+            }
+        }
+        guard let m = map else { return [] }
+        var on = Set(RideAction.allCases.filter { ~m & $0.mask != 0 })
+        if paddles[1, default: 0] >= (held.contains(.plus5) ? 20 : 40) { on.insert(.plus5) }
+        if paddles[0, default: 0] >= (held.contains(.minus5) ? 20 : 40) { on.insert(.minus5) }
+        let fresh = RideAction.allCases.filter { on.contains($0) && !held.contains($0) }
+        held = on
+        return fresh
+    }
+
+    private struct Field { let number: UInt64; var value: UInt64?; var bytes: ArraySlice<UInt8>? }
+
+    private static func fields(_ b: ArraySlice<UInt8>) -> [Field]? {
+        var i = b.startIndex
+        var out: [Field] = []
+        func varint() -> UInt64? {
+            var v: UInt64 = 0
+            var shift: UInt64 = 0
+            while i < b.endIndex, shift < 64 {
+                let x = b[i]
+                i += 1
+                v |= UInt64(x & 0x7F) << shift
+                if x & 0x80 == 0 { return v }
+                shift += 7
+            }
+            return nil
+        }
+        while i < b.endIndex {
+            guard let key = varint() else { return nil }
+            switch key & 7 {
+            case 0:
+                guard let v = varint() else { return nil }
+                out.append(Field(number: key >> 3, value: v, bytes: nil))
+            case 2:
+                guard let n = varint(), n <= UInt64(b.endIndex - i) else { return nil }
+                let end = i + Int(n)
+                out.append(Field(number: key >> 3, value: nil, bytes: b[i..<end]))
+                i = end
+            default:
+                return nil
+            }
+        }
+        return out
+    }
+}
+
 // MARK: - Einstellungen und Plan
 
 enum Mode: String, Codable { case manual, interval }

@@ -6,3 +6,6 @@ Adresse: https://nilsjakobs.github.io/kickt-ergo/
 
 - iPhone: in der App „Bluefy“ öffnen
 - Android, Windows, Mac: in Chrome oder Edge öffnen
+
+Tasten am Zwift Ride: rechts schalten +5 W, links −5 W, Steuerkreuz hoch/runter ±25 W, A startet und pausiert.
+Ab Firmware 1.3 muss der Zwift Ride einmal am Tag in der Zwift-App entsperrt werden.

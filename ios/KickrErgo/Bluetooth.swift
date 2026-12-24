@@ -11,13 +11,20 @@ private enum ID {
     static let powerRange = CBUUID(string: "2AD8")
     static let powerData = CBUUID(string: "2A63")
     static let heartData = CBUUID(string: "2A37")
+    static let zwiftRide = CBUUID(string: "FC82")
+    static let zwiftOld = CBUUID(string: "00000001-19CA-4651-86E5-FA29DCDD09D1")
+    static let zwiftEvents = CBUUID(string: "00000002-19CA-4651-86E5-FA29DCDD09D1")
+    static let zwiftWrite = CBUUID(string: "00000003-19CA-4651-86E5-FA29DCDD09D1")
+    static let zwiftReply = CBUUID(string: "00000004-19CA-4651-86E5-FA29DCDD09D1")
     static let wahooControl = CBUUID(string: "A026E005-0A7D-4AB3-97FA-F1500F9FEB8B")
 }
+
+enum DeviceKind { case trainer, heart, buttons }
 
 struct FoundDevice: Identifiable {
     let id: UUID
     let name: String
-    let isHeart: Bool
+    let kind: DeviceKind
     let peripheral: CBPeripheral
 }
 
@@ -30,6 +37,8 @@ final class Bluetooth: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
     var onPower: ((Data) -> Void)?
     var onHeart: ((Int) -> Void)?
     var onHeartName: ((String?) -> Void)?
+    var onButtons: ((Data) -> Void)?
+    var onButtonsName: ((String?) -> Void)?
     var onRange: ((Int, Int) -> Void)?
     var onFound: (([FoundDevice]) -> Void)?
 
@@ -39,6 +48,7 @@ final class Bluetooth: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
 
     private var trainer: CBPeripheral?
     private var strap: CBPeripheral?
+    private var handlebar: CBPeripheral?
     private var openServices = 0
     private var chars: [CBUUID: CBCharacteristic] = [:]
 
@@ -65,26 +75,31 @@ final class Bluetooth: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
         onFound?(found)
         wantsScan = true
         guard central.state == .poweredOn else { return }
-        for p in central.retrieveConnectedPeripherals(withServices: [ID.ftms, ID.power]) { add(p, p.name, heart: false) }
-        for p in central.retrieveConnectedPeripherals(withServices: [ID.heart]) { add(p, p.name, heart: true) }
+        for p in central.retrieveConnectedPeripherals(withServices: [ID.ftms, ID.power]) { add(p, p.name, .trainer) }
+        for p in central.retrieveConnectedPeripherals(withServices: [ID.heart]) { add(p, p.name, .heart) }
         central.scanForPeripherals(withServices: nil)
     }
     func stopScan() {
         wantsScan = false
         if central.state == .poweredOn { central.stopScan() }
     }
-    private func add(_ p: CBPeripheral, _ name: String?, heart: Bool) {
+    private func add(_ p: CBPeripheral, _ name: String?, _ kind: DeviceKind) {
         guard !found.contains(where: { $0.id == p.identifier }) else { return }
-        found.append(FoundDevice(id: p.identifier, name: name ?? "Unbekanntes Gerät", isHeart: heart, peripheral: p))
+        found.append(FoundDevice(id: p.identifier, name: name ?? "Unbekanntes Gerät", kind: kind, peripheral: p))
         onFound?(found)
     }
 
     func connect(_ d: FoundDevice) {
-        if d.isHeart {
+        switch d.kind {
+        case .buttons:
+            if let old = handlebar, old.identifier != d.id { central.cancelPeripheralConnection(old) }
+            handlebar = d.peripheral
+            UserDefaults.standard.set(d.id.uuidString, forKey: "handlebar")
+        case .heart:
             if let old = strap, old.identifier != d.id { central.cancelPeripheralConnection(old) }
             strap = d.peripheral
             UserDefaults.standard.set(d.id.uuidString, forKey: "strap")
-        } else {
+        case .trainer:
             if let old = trainer, old.identifier != d.id { central.cancelPeripheralConnection(old) }
             trainer = d.peripheral
             UserDefaults.standard.set(d.id.uuidString, forKey: "trainer")
@@ -108,6 +123,13 @@ final class Bluetooth: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
         central.cancelPeripheralConnection(p)
         onHeartName?(nil)
     }
+    func disconnectButtons() {
+        UserDefaults.standard.removeObject(forKey: "handlebar")
+        guard let p = handlebar else { return }
+        handlebar = nil
+        central.cancelPeripheralConnection(p)
+        onButtonsName?(nil)
+    }
     private func restore(_ key: String) -> CBPeripheral? {
         guard let s = UserDefaults.standard.string(forKey: key), let id = UUID(uuidString: s) else { return nil }
         return central.retrievePeripherals(withIdentifiers: [id]).first
@@ -118,6 +140,7 @@ final class Bluetooth: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
         case .poweredOn:
             if trainer == nil { trainer = restore("trainer") }
             if strap == nil { strap = restore("strap") }
+            if handlebar == nil { handlebar = restore("handlebar") }
             if let p = trainer {
                 p.delegate = self
                 c.connect(p)
@@ -126,9 +149,12 @@ final class Bluetooth: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
                 onStatus?("Noch nicht verbunden. Kickr einstecken und kurz antreten.", false)
             }
             if let p = strap { p.delegate = self; c.connect(p) }
+            if let p = handlebar { p.delegate = self; c.connect(p) }
             if wantsScan { startScan() }
         case .poweredOff:
             dropped()
+            onHeartName?(nil)
+            onButtonsName?(nil)
             onStatus?("Bluetooth ist ausgeschaltet.", true)
         case .unauthorized:
             onStatus?("Bluetooth ist für die App gesperrt. Bitte in den iPhone-Einstellungen erlauben.", true)
@@ -148,10 +174,15 @@ final class Bluetooth: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
         let services = ad[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
         let name = ad[CBAdvertisementDataLocalNameKey] as? String ?? p.name
         let upper = (name ?? "").uppercased()
+        // Nur die linke Seite (Kennung 8) verbinden, sie meldet auch die rechten Tasten.
+        if let m = ad[CBAdvertisementDataManufacturerDataKey] as? Data, m.count >= 3, m[m.startIndex] == 0x4A, m[m.startIndex + 1] == 0x09 {
+            if m[m.startIndex + 2] == 0x08 { add(p, name, .buttons) }
+            return
+        }
         if services.contains(ID.ftms) || services.contains(ID.power) || upper.hasPrefix("KICKR") {
-            if !upper.contains("HEADWIND") { add(p, name, heart: false) }
+            if !upper.contains("HEADWIND") { add(p, name, .trainer) }
         } else if services.contains(ID.heart) {
-            add(p, name, heart: true)
+            add(p, name, .heart)
         }
     }
 
@@ -161,11 +192,13 @@ final class Bluetooth: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
             p.discoverServices([ID.ftms, ID.power, ID.wahoo])
         } else if p === strap {
             p.discoverServices([ID.heart])
+        } else if p === handlebar {
+            p.discoverServices([ID.zwiftRide, ID.zwiftOld])
         }
     }
     func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
         if p === trainer { onStatus?("Verbindung fehlgeschlagen, neuer Versuch …", true) }
-        if p === trainer || p === strap { c.connect(p) }
+        if p === trainer || p === strap || p === handlebar { c.connect(p) }
     }
     func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         if p === trainer {
@@ -174,6 +207,9 @@ final class Bluetooth: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
             c.connect(p)   // wartet, bis der Kickr wieder da ist
         } else if p === strap {
             onHeartName?(nil)
+            c.connect(p)
+        } else if p === handlebar {
+            onButtonsName?(nil)
             c.connect(p)
         }
     }
@@ -186,6 +222,10 @@ final class Bluetooth: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
             openServices = list.count
             if list.isEmpty { onStatus?("Das Gerät bietet keine Trainersteuerung an.", true) }
         }
+        if p === handlebar && list.isEmpty {
+            disconnectButtons()
+            onStatus?("Der Zwift Ride gibt seine Tasten nicht frei. Ab Firmware 1.3 musst du ihn einmal am Tag in der Zwift-App entsperren und Zwift danach schließen.", true)
+        }
         for s in list { p.discoverCharacteristics(nil, for: s) }
     }
     func peripheral(_ p: CBPeripheral, didDiscoverCharacteristicsFor s: CBService, error: Error?) {
@@ -195,6 +235,10 @@ final class Bluetooth: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
                 p.setNotifyValue(true, for: c)
                 onHeartName?(p.name ?? "Pulsgurt")
             }
+            return
+        }
+        if p === handlebar {
+            for c in list where c.uuid == ID.zwiftEvents || c.uuid == ID.zwiftReply { p.setNotifyValue(true, for: c) }
             return
         }
         guard p === trainer else { return }
@@ -216,6 +260,13 @@ final class Bluetooth: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
         if c.isNotifying { pump() } else { trainer?.setNotifyValue(true, for: c) }
     }
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor c: CBCharacteristic, error: Error?) {
+        if p === handlebar, c.uuid == ID.zwiftEvents, error == nil,
+           let w = c.service?.characteristics?.first(where: { $0.uuid == ID.zwiftWrite }) {
+            p.writeValue(Data("RideOn".utf8), for: w,
+                         type: w.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse)
+            onButtonsName?(p.name ?? "Zwift Ride")
+            return
+        }
         guard p === trainer, c.uuid == control?.uuid else { return }
         if let e = error { onStatus?("Steuerung nicht möglich: \(e.localizedDescription)", true) } else { pump() }
     }
@@ -224,6 +275,7 @@ final class Bluetooth: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate 
         guard error == nil, let d = c.value else { return }
         switch c.uuid {
         case ID.heartData: if let h = parseHeartRate(d) { onHeart?(h) }
+        case ID.zwiftEvents, ID.zwiftReply: onButtons?(d)
         case ID.bikeData: onBike?(parseIndoorBike(d))
         case ID.powerData: onPower?(d)
         case ID.powerRange:

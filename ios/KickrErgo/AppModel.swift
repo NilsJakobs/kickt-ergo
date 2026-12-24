@@ -11,9 +11,11 @@ final class AppModel: ObservableObject {
     @Published var demo = false
     @Published var devices: [FoundDevice] = []
     @Published var strapName: String?
+    @Published var buttonsName: String?
     @Published var running = false
 
     private var powerParser = PowerParser()
+    private var buttonParser = RideButtonParser()
     private var hasPowerService = false
     private var resume = false
     private var timer: Timer?
@@ -70,6 +72,22 @@ final class AppModel: ObservableObject {
         }
         bt.onHeart = { [weak self] h in self?.ride.setHeart(h, Date()) }
         bt.onHeartName = { [weak self] n in self?.strapName = n }
+        bt.onButtonsName = { [weak self] n in
+            self?.buttonParser = RideButtonParser()
+            self?.buttonsName = n
+        }
+        bt.onButtons = { [weak self] data in
+            guard let self = self else { return }
+            for a in self.buttonParser.parse(data) {
+                switch a {
+                case .plus5: self.change(by: 5)
+                case .minus5: self.change(by: -5)
+                case .plus25: self.change(by: 25)
+                case .minus25: self.change(by: -25)
+                case .toggle: if self.canRide { self.toggleRide() }
+                }
+            }
+        }
         bt.onFound = { [weak self] d in self?.devices = d }
         let t = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.timerTick() }
         RunLoop.main.add(t, forMode: .common)
@@ -168,7 +186,7 @@ final class AppModel: ObservableObject {
     func startScan() { bt.startScan() }
     func stopScan() { bt.stopScan() }
     func connect(_ d: FoundDevice) {
-        if demo && !d.isHeart { stopDemo() }
+        if demo && d.kind == .trainer { stopDemo() }
         bt.connect(d)
     }
     func disconnectTrainer() {
@@ -177,6 +195,7 @@ final class AppModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.bt.disconnectTrainer() }
     }
     func disconnectStrap() { bt.disconnectStrap() }
+    func disconnectButtons() { bt.disconnectButtons() }
     func startDemo() {
         guard !connected else { return }
         guard ride.samples.isEmpty else {

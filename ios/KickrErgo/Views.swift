@@ -284,7 +284,7 @@ struct DevicesView: View {
                     if model.connected {
                         Button("Kickr trennen", role: .destructive) { model.disconnectTrainer() }
                     } else {
-                        rows(heart: false, empty: "Suche läuft. Kickr einstecken, kurz antreten und andere Trainings-Apps schließen.")
+                        rows(.trainer, empty: "Suche läuft. Kickr einstecken, kurz antreten und andere Trainings-Apps schließen.")
                     }
                 }
                 Section("Pulsgurt") {
@@ -292,8 +292,20 @@ struct DevicesView: View {
                         Text(n)
                         Button("Pulsgurt trennen", role: .destructive) { model.disconnectStrap() }
                     } else {
-                        rows(heart: true, empty: "Suche läuft. Der Gurt sendet erst, wenn du ihn trägst.")
+                        rows(.heart, empty: "Suche läuft. Der Gurt sendet erst, wenn du ihn trägst.")
                     }
+                }
+                Section {
+                    if let n = model.buttonsName {
+                        Text(n)
+                        Button("Zwift Ride trennen", role: .destructive) { model.disconnectButtons() }
+                    } else {
+                        rows(.buttons, empty: "Suche läuft. Taste am Lenker drücken und Zwift schließen.")
+                    }
+                } header: {
+                    Text("Tasten am Zwift Ride")
+                } footer: {
+                    Text("Schalttasten und Hebel: rechts +5 W, links −5 W. Steuerkreuz hoch und runter: ±25 W. A startet und pausiert.")
                 }
                 if !model.connected {
                     Section {
@@ -313,15 +325,15 @@ struct DevicesView: View {
     }
 
     @ViewBuilder
-    private func rows(heart: Bool, empty: String) -> some View {
-        let list = model.devices.filter { $0.isHeart == heart }
+    private func rows(_ kind: DeviceKind, empty: String) -> some View {
+        let list = model.devices.filter { $0.kind == kind }
         if list.isEmpty {
             Text(empty).foregroundColor(.secondary)
         }
         ForEach(list) { d in
             Button(d.name) {
                 model.connect(d)
-                if !heart { dismiss() }
+                if kind == .trainer { dismiss() }
             }
         }
     }
