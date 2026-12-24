@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#12262e">
+<title>Kickr Ergometer</title>
+<style>
+:root{--bg:#12262e;--panel:#1b353f;--line:#2f4f5b;--text:#eef3ef;--dim:#a3b9bf;--target:#f5b83d;--power:#7fd0e0;--warn:#ff9c82}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums;min-height:100vh;touch-action:manipulation}
+main{max-width:760px;margin:auto;padding:max(12px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));display:grid;gap:14px}
+button,input{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:48px;padding:8px 14px;cursor:pointer}
+button:active{background:var(--line)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--power);outline-offset:2px}
+.primary{background:var(--target);border-color:var(--target);color:#1d1a10;font-weight:700}
+.primary:active{background:#d99f2b}
+.bar{display:flex;gap:8px;flex-wrap:wrap}
+.bar button{flex:1 1 130px}
+#msg{color:var(--dim);min-height:1.4em}
+#msg.err{color:var(--warn)}
+.target{display:grid;grid-template-columns:76px 1fr 76px;gap:10px;align-items:stretch}
+.target .col{display:grid;gap:10px}
+.target button{font-size:24px;font-weight:650;padding:0;min-height:72px}
+.big{text-align:center;align-self:center}
+.big b{display:block;font-size:clamp(76px,25vw,150px);line-height:1;color:var(--target);font-weight:700;letter-spacing:-.03em}
+.lab{color:var(--dim);font-size:15px}
+.vals{display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid var(--line);padding:12px 0}
+.vals div{text-align:center}
+.vals b{display:block;font-size:clamp(28px,8.5vw,46px);line-height:1.15;font-weight:650}
+.vals .p b{color:var(--power)}
+canvas{width:100%;height:130px;display:block}
+.presets{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.presets button{padding:0}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.modes button[aria-pressed=true]{background:var(--text);color:var(--bg);border-color:var(--text);font-weight:650}
+fieldset{border:0;padding:0;display:grid;gap:10px}
+.row{display:grid;grid-template-columns:1fr 92px 92px;gap:8px;align-items:center}
+.row label{display:contents}
+input[type=number]{width:100%;min-height:46px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px;text-align:right;font-size:18px}
+.head{color:var(--dim);font-size:14px;text-align:right}
+#seg{display:flex;justify-content:space-between;gap:10px;font-size:19px;font-weight:600}
+.check{display:flex;gap:10px;align-items:flex-start;color:var(--dim)}
+.check input{width:22px;height:22px;flex:none;accent-color:var(--target)}
+#sum{color:var(--dim)}
+@media(max-width:400px){.presets{grid-template-columns:repeat(3,1fr)}}
+</style>
+</head>
+<body>
+<main>
+  <div class="bar">
+    <button id="conn" class="primary">Kickr verbinden</button>
+    <button id="hrconn">Pulsgurt verbinden</button>
+    <button id="demo">Demo</button>
+  </div>
+  <p id="msg" role="status">Noch nicht verbunden. Kickr einstecken und kurz antreten.</p>
+
+  <div class="target">
+    <div class="col"><button data-d="-5" aria-label="5 Watt weniger">−5</button><button data-d="-25" aria-label="25 Watt weniger">−25</button></div>
+    <div class="big"><span class="lab" id="tlab">Ziel</span><b id="tgt">150</b><span class="lab">Watt</span></div>
+    <div class="col"><button data-d="5" aria-label="5 Watt mehr">+5</button><button data-d="25" aria-label="25 Watt mehr">+25</button></div>
+  </div>
+
+  <div id="seg" hidden><span id="segname"></span><span id="segleft"></span></div>
+
+  <div class="vals">
+    <div class="p"><b id="vp">–</b><span class="lab">Watt (3 s)</span></div>
+    <div><b id="vc">–</b><span class="lab">U/min</span></div>
+    <div><b id="vh">–</b><span class="lab">Puls</span></div>
+    <div><b id="vt">0:00</b><span class="lab">Zeit</span></div>
+  </div>
+
+  <canvas id="cv" role="img" aria-label="Verlauf von Ziel und Leistung"></canvas>
+
+  <div class="bar">
+    <button id="go" class="primary" disabled>Start</button>
+    <button id="skip" hidden>Nächster Abschnitt</button>
+    <button id="save" disabled>TCX speichern</button>
+    <button id="reset" disabled>Neue Fahrt</button>
+  </div>
+  <p id="sum"></p>
+
+  <div class="modes" id="modes">
+    <button data-m="manual" aria-pressed="true">Feste Leistung</button>
+    <button data-m="interval" aria-pressed="false">Intervalle</button>
+  </div>
+  <div class="presets" id="presets"></div>
+  <fieldset id="iv" hidden>
+    <div class="row head"><span></span><span>Minuten</span><span>Watt</span></div>
+    <div class="row"><span>Einfahren</span><input type="number" id="wuM" min="0" step="0.5" aria-label="Einfahren Minuten"><input type="number" id="wuW" min="0" step="5" aria-label="Einfahren Watt"></div>
+    <div class="row"><span>Belastung</span><input type="number" id="onM" min="0" step="0.5" aria-label="Belastung Minuten"><input type="number" id="onW" min="0" step="5" aria-label="Belastung Watt"></div>
+    <div class="row"><span>Pause</span><input type="number" id="ofM" min="0" step="0.5" aria-label="Pause Minuten"><input type="number" id="ofW" min="0" step="5" aria-label="Pause Watt"></div>
+    <div class="row"><span>Ausfahren</span><input type="number" id="cdM" min="0" step="0.5" aria-label="Ausfahren Minuten"><input type="number" id="cdW" min="0" step="5" aria-label="Ausfahren Watt"></div>
+    <div class="row"><span>Wiederholungen</span><input type="number" id="rep" min="1" max="50" step="1" aria-label="Wiederholungen"><span class="head" id="total"></span></div>
+  </fieldset>
+  <label class="check"><input type="checkbox" id="guard"><span>Entlasten bei niedriger Trittfrequenz: unter 45 U/min halbiert sich das Ziel, ab 60 U/min gilt es wieder voll.</span></label>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const now=()=>Date.now();
+const fmt=s=>{s=Math.max(0,Math.round(s));const h=s/3600|0,m=(s%3600)/60|0,x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
+
+/* ---------- Einstellungen ---------- */
+const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4};
+let cfg={...DEF};
+try{cfg={...DEF,...JSON.parse(localStorage.getItem('kickr-ergo')||'{}')}}catch(e){}
+const store=()=>{try{localStorage.setItem('kickr-ergo',JSON.stringify(cfg))}catch(e){}};
+let range={min:0,max:800};
+const clamp=w=>Math.round(Math.min(range.max,Math.max(range.min,w)));
+
+/* ---------- Bluetooth: Trainer ---------- */
+let live={p:null,c:null,h:null,v:null,tp:0,tc:0,th:0};
+let trainer=null; // {dev, kind:'ftms'|'wahoo'|'demo', cp, waiter}
+let device=null,userClosed=false,reconnecting=false;
+
+function say(t,err){$('msg').textContent=t;$('msg').className=err?'err':''}
+
+function command(t,bytes){ // schreibt und wartet auf die Quittung des Trainers
+  return new Promise((res,rej)=>{
+    const to=setTimeout(()=>{t.waiter=null;rej(new Error('Keine Antwort vom Kickr'))},3000);
+    t.waiter={op:bytes[0],done(ok,code){clearTimeout(to);t.waiter=null;ok?res():rej(Object.assign(new Error('Kickr lehnt Befehl ab (Code '+code+')'),{code}))}};
+    const d=new Uint8Array(bytes);
+    const w=t.cp.properties.write?t.cp.writeValueWithResponse(d):t.cp.writeValueWithoutResponse(d);
+    w.catch(e=>{clearTimeout(to);t.waiter=null;rej(e)});
+  });
+}
+function onReply(t,dv){
+  const w=t.waiter;if(!w)return;
+  if(t.kind==='ftms'){if(dv.byteLength>=3&&dv.getUint8(0)===0x80&&dv.getUint8(1)===w.op)w.done(dv.getUint8(2)===1,dv.getUint8(2))}
+  else if(dv.byteLength>=2&&dv.getUint8(1)===w.op)w.done(dv.getUint8(0)===1,dv.getUint8(0));
+}
+const le=v=>[v&255,(v>>8)&255];
+async function sendErg(t,w){
+  if(t.kind==='demo'){t.w=w;return}
+  await command(t,[t.kind==='ftms'?0x05:0x42,...le(w)]);
+}
+async function sendFree(t){ // ERG aus: leichter Rollwiderstand
+  if(t.kind==='demo'){t.w=null;return}
+  if(t.kind==='ftms')await command(t,[0x11,0,0,0,0,40,51]); // Simulation, 0 % Steigung
+  else await command(t,[0x41,0]);                            // Wahoo Level 0
+}
+
+/* Nur der neueste Wunsch zählt, Befehle laufen nacheinander */
+let want=null,sent=null,pumping=false;
+function setWant(w){want=w;pump()}
+async function pump(){
+  if(pumping)return;pumping=true;
+  let fails=0;
+  while(trainer&&want!==null&&want!==sent){
+    const t=trainer,w=want;
+    try{w==='free'?await sendFree(t):await sendErg(t,w);if(t===trainer)sent=w;if(fails)say('Verbunden. Steuerung läuft wieder.');fails=0}
+    catch(e){
+      if(t!==trainer)continue;
+      if(++fails>3){say('Widerstand konnte nicht gesetzt werden: '+e.message+'. Andere Apps schließen und neu verbinden.',true);break}
+      await sleep(300);
+      if(t.kind==='ftms'&&e.code===5)try{await command(t,[0x00])}catch(_){}
+    }
+  }
+  pumping=false;
+}
+
+function parseBike(dv){ // FTMS Indoor Bike Data
+  const f=dv.getUint16(0,true);let i=2;const o={};
+  if(!(f&1)){o.v=dv.getUint16(i,true)/100;i+=2}
+  if(f&2)i+=2;
+  if(f&4){o.c=dv.getUint16(i,true)/2;i+=2}
+  if(f&8)i+=2; if(f&16)i+=3; if(f&32)i+=2;
+  if(f&64){o.p=dv.getInt16(i,true);i+=2}
+  if(f&128)i+=2; if(f&256)i+=5;
+  if(f&512)o.h=dv.getUint8(i);
+  return o;
+}
+let crank=null;
+function parsePower(dv){ // Cycling Power Measurement
+  const f=dv.getUint16(0,true),o={p:dv.getInt16(2,true)};let i=4;
+  if(f&1)i+=1; if(f&4)i+=2; if(f&16)i+=6;
+  if(f&32){
+    const r=dv.getUint16(i,true),t=dv.getUint16(i+2,true);
+    if(crank){
+      const dr=(r-crank.r)&0xffff,dt=(t-crank.t)&0xffff;
+      if(dr&&dt){o.c=dr*60*1024/dt;crank={r,t,at:now()}}
+      else if(now()-crank.at>2500)o.c=0;
+    }else crank={r,t,at:now()};
+    if(o.c>250)delete o.c;
+    o.hasCrank=true;
+  }
+  return o;
+}
+function put(k,v){live[k]=v;live['t'+k]=now()}
+let src={power:false,crank:false};
+function gotBike(o){if(o.v!=null)live.v=o.v;if(o.p!=null&&!src.power)put('p',o.p);if(o.c!=null&&!src.crank)put('c',o.c);tick()}
+function gotPower(o){src.power=true;put('p',o.p);if(o.hasCrank)src.crank=true;if(o.c!=null)put('c',o.c);tick()}
+
+async function open(dev){
+  const g=await dev.gatt.connect();
+  crank=null;src={power:false,crank:false};
+  const t={dev,kind:null,cp:null,waiter:null};
+  const svc=async u=>{try{return await g.getPrimaryService(u)}catch(e){return null}};
+  const chr=async(s,u)=>{try{return s&&await s.getCharacteristic(u)}catch(e){return null}};
+  const sub=async(c,fn)=>{c.addEventListener('characteristicvaluechanged',e=>fn(e.target.value));await c.startNotifications()};
+  const fs=await svc(FTMS),ps=await svc(CPS);
+  const fcp=await chr(fs,0x2AD9);
+  const setup=async(kind,cp,init)=>{
+    t.kind=kind;t.cp=cp;await sub(cp,dv=>onReply(t,dv));
+    for(const b of init)await command(t,b);
+  };
+  let err=null;
+  if(fcp)try{await setup('ftms',fcp,[[0x00]]);try{await command(t,[0x07])}catch(e){}}catch(e){err=e;t.cp=null}
+  if(!t.cp){
+    const wcp=await chr(ps,WAHOO_CP)||await chr(await svc(WAHOO_SVC),WAHOO_CP);
+    if(wcp)await setup('wahoo',wcp,[[0x20,0xEE,0xFC]]);
+  }
+  if(!t.cp)throw err||new Error('Dieses Gerät bietet keine Trainersteuerung an');
+  if(t.kind==='ftms'){
+    const r=await chr(fs,0x2AD8);
+    if(r)try{const d=await r.readValue();const lo=d.getInt16(0,true),hi=d.getInt16(2,true);if(hi>lo&&hi>=100)range={min:Math.max(0,lo),max:hi}}catch(e){}
+  }
+  const bd=await chr(fs,0x2AD2);if(bd)await sub(bd,dv=>gotBike(parseBike(dv)));
+  const pm=await chr(ps,0x2A63);if(pm)await sub(pm,dv=>gotPower(parsePower(dv)));
+  return t;
+}
+async function use(dev){
+  const t=await open(dev);
+  trainer=t;sent=null;want=null;
+  say(`Verbunden mit ${dev.name||'Trainer'} (${t.kind==='ftms'?'FTMS':'Wahoo-Protokoll'}).`);
+  apply();ui();
+}
+async function onLost(){
+  trainer=null;sent=null;live.p=live.c=live.v=null;
+  if(userClosed){say('Verbindung getrennt.');ui();return}
+  if(reconnecting)return;reconnecting=true;
+  const resume=run;pause();ui();
+  for(let i=0;i<20&&!userClosed;i++){
+    say('Verbindung verloren, ich verbinde neu …',true);
+    try{await use(device);reconnecting=false;if(resume)start();return}catch(e){await sleep(2000)}
+  }
+  reconnecting=false;say('Der Kickr ist nicht erreichbar. Bitte neu verbinden.',true);ui();
+}
+const noBT=()=>{
+  if(navigator.bluetooth)return false;
+  say(!window.isSecureContext?'Bluetooth braucht eine https-Adresse oder die lokal geöffnete Datei in Chrome am Computer.':'Dieser Browser kann kein Web Bluetooth. Nimm Chrome oder Edge, auf dem iPhone die App „Bluefy“.',true);
+  return true;
+};
+$('conn').onclick=async()=>{
+  if(trainer){
+    pause();
+    if(trainer.kind==='demo'){trainer=null;live={...live,p:null,c:null,h:null};say('Demo beendet.');ui();return}
+    userClosed=true;await sleep(400);device.gatt.disconnect();return;
+  }
+  if(noBT())return;
+  try{
+    const dev=await navigator.bluetooth.requestDevice({
+      filters:[{services:[FTMS]},{services:[CPS]},{namePrefix:'KICKR'},{namePrefix:'Wahoo'}],
+      optionalServices:[FTMS,CPS,WAHOO_SVC]});
+    userClosed=false;
+    if(device!==dev){device=dev;dev.addEventListener('gattserverdisconnected',onLost)}
+    reconnecting=true;say('Verbinde …');$('conn').disabled=true;
+    await use(dev);
+  }catch(e){
+    if(e.name==='NotFoundError')say('Kein Trainer ausgewählt.');
+    else{userClosed=true;try{device&&device.gatt.disconnect()}catch(_){}
+      await sleep(50);say('Verbindung fehlgeschlagen: '+e.message+'. Ist der Kickr noch mit einer anderen App verbunden?',true)}
+  }
+  reconnecting=false;$('conn').disabled=false;ui();
+};
+
+/* ---------- Bluetooth: Pulsgurt ---------- */
+$('hrconn').onclick=async()=>{
+  if(noBT())return;
+  try{
+    const d=await navigator.bluetooth.requestDevice({filters:[{services:[0x180D]}]});
+    const link=async()=>{
+      const c=await(await(await d.gatt.connect()).getPrimaryService(0x180D)).getCharacteristic(0x2A37);
+      c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;put('h',v.getUint8(0)&1?v.getUint16(1,true):v.getUint8(1))});
+      await c.startNotifications();$('hrconn').textContent='Puls: '+(d.name||'verbunden');
+    };
+    d.addEventListener('gattserverdisconnected',async()=>{
+      $('hrconn').textContent='Pulsgurt verbinden';
+      for(let i=0;i<20;i++){await sleep(3000);try{await link();return}catch(e){}}
+    });
+    await link();
+  }catch(e){if(e.name!=='NotFoundError')say('Pulsgurt: '+e.message,true)}
+};
+
+/* ---------- Demo ---------- */
+$('demo').onclick=()=>{
+  if(trainer)return;
+  trainer={kind:'demo',w:null};sent=null;let p=90;
+  say('Demo: simulierte Werte, kein Trainer verbunden.');
+  const t=trainer,id=setInterval(()=>{
+    if(trainer!==t){clearInterval(id);return}
+    p+=((t.w??90)-p)*.35;put('p',Math.round(p+Math.random()*10-5));put('c',Math.round(86+Math.random()*5));put('h',Math.round(95+p*.25));live.v=31;tick();
+  },500);
+  apply();ui();
+};
+
+/* ---------- Fahrt ---------- */
+let run=false,elapsed=0,last=0,rec=[],lastSample=-1,dist=0,offset=0,segs=[],segI=0,segT=0,low=false,lowAt=0,saved=true;
+function plan(){
+  const s=[],add=(n,m,w)=>{if(m>0)s.push({n,d:Math.round(m*60),w})};
+  add('Einfahren',cfg.wuM,cfg.wuW);
+  const r=Math.max(1,Math.min(50,Math.round(cfg.rep)));
+  for(let i=1;i<=r;i++){add(`Belastung ${i} von ${r}`,cfg.onM,cfg.onW);if(i<r)add('Pause',cfg.ofM,cfg.ofW)}
+  add('Ausfahren',cfg.cdM,cfg.cdW);
+  return s;
+}
+function target(){return cfg.mode==='interval'&&segs[segI]?clamp(segs[segI].w+offset):clamp(cfg.watt)}
+function apply(){if(trainer)setWant(run?(low?Math.max(range.min,Math.round(target()/2)):target()):'free')}
+let lock=null;
+async function wake(){try{if(run&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
+function start(){
+  if(!trainer||run)return;
+  if(cfg.mode==='interval'&&elapsed===0){segs=plan();segI=0;segT=0;offset=0;if(!segs.length){say('Bitte mindestens einen Abschnitt mit Minuten eintragen.',true);return}}
+  run=true;last=now();low=false;lowAt=0;wake();apply();ui();
+}
+function pause(){if(!run)return;run=false;low=false;if(lock)lock.release().catch(()=>{});apply();ui()}
+$('go').onclick=()=>run?pause():start();
+function nextSeg(over=0){
+  segI++;segT=over;
+  if(segI>=segs.length){segI=segs.length-1;segT=segs[segI].d;pause();segs=[];cfg.mode='manual';say('Training fertig. Der Widerstand ist gelöst.');}
+  apply();ui();
+}
+$('skip').onclick=()=>{if(segs.length)nextSeg()};
+$('reset').onclick=()=>{
+  if(!saved&&!$('reset').dataset.sure){$('reset').dataset.sure=1;$('reset').textContent='Wirklich verwerfen?';setTimeout(()=>{delete $('reset').dataset.sure;$('reset').textContent='Neue Fahrt'},4000);return}
+  delete $('reset').dataset.sure;$('reset').textContent='Neue Fahrt';
+  pause();elapsed=0;rec=[];lastSample=-1;dist=0;segs=[];segI=0;segT=0;offset=0;saved=true;store();ui();
+};
+function tick(){ // läuft per Timer und bei jedem Messwert, damit es auch im Hintergrund weitergeht
+  const n=now();
+  for(const k of ['p','c','h'])if(live[k]!=null&&n-live['t'+k]>5000)live[k]=null;
+  if(run){
+    const dt=(n-last)/1000;last=n;elapsed+=dt;dist+=(live.v||0)/3.6*dt;
+    if(cfg.mode==='interval'&&segs.length){segT+=dt;if(segT>=segs[segI].d)nextSeg(segT-segs[segI].d)}
+    if(cfg.guard&&live.c!=null){
+      if(!low&&live.c<45){lowAt=lowAt||n;if(n-lowAt>2500){low=true;lowAt=0;apply()}}
+      else if(low&&live.c>=60){low=false;apply()}
+      else lowAt=0;
+    }else if(low){low=false;apply()}
+    const s=Math.floor(elapsed);
+    if(run&&s>lastSample){lastSample=s;rec.push({t:n,e:s,p:live.p,c:live.c,h:live.h,v:live.v,d:dist,w:target()});saved=false}
+  }
+  if(live.p!=null&&(!hist.length||n-hist[hist.length-1].t>200))hist.push({t:n,p:live.p});
+  while(hist.length&&n-hist[0].t>3000)hist.shift();
+}
+const hist=[];
+
+/* ---------- Oberfläche ---------- */
+function ui(){
+  $('conn').textContent=trainer?(trainer.kind==='demo'?'Demo beenden':'Kickr trennen'):'Kickr verbinden';
+  $('conn').classList.toggle('primary',!trainer);
+  $('demo').hidden=!!trainer;
+  $('go').disabled=!trainer;$('go').textContent=run?'Pause':elapsed?'Weiter':'Start';
+  const iv=cfg.mode==='interval',act=iv&&segs.length>0;
+  $('skip').hidden=!act;$('seg').hidden=!act;
+  $('save').disabled=!rec.length||run;$('reset').disabled=!rec.length||run;
+  for(const b of $('modes').children){b.setAttribute('aria-pressed',b.dataset.m===cfg.mode);b.disabled=run||act}
+  $('presets').hidden=iv;$('iv').hidden=!iv||act;
+  const pl=plan();$('total').textContent='Gesamt '+fmt(pl.reduce((a,s)=>a+s.d,0));
+  draw();
+}
+function draw(){
+  $('tgt').textContent=cfg.mode==='interval'&&!segs.length?clamp((plan()[0]||{w:0}).w):target();
+  $('tlab').textContent=low?'Ziel (gerade halbiert)':cfg.mode==='interval'&&offset?`Ziel (${offset>0?'+':'−'}${Math.abs(offset)} W zum Plan)`:'Ziel';
+  $('vp').textContent=live.p==null?'–':Math.round(hist.reduce((a,x)=>a+x.p,0)/(hist.length||1));
+  $('vc').textContent=live.c==null?'–':Math.round(live.c);
+  $('vh').textContent=live.h||'–';
+  $('vt').textContent=fmt(Math.floor(elapsed));
+  if(segs.length){$('segname').textContent=segs[segI].n+(segs[segI+1]?`, danach ${segs[segI+1].w+offset} W`:'');$('segleft').textContent='noch '+fmt(Math.ceil(segs[segI].d-segT))}
+  if(rec.length){
+    const ps=rec.filter(r=>r.p!=null).map(r=>r.p),sum=ps.reduce((a,b)=>a+b,0);
+    $('sum').textContent=ps.length?`Schnitt ${Math.round(sum/ps.length)} W, Maximum ${Math.max(0,...ps.slice(-20000))} W, Arbeit ${Math.round(sum/1000)} kJ, ${(dist/1000).toFixed(1).replace('.',',')} km`:'';
+  }else $('sum').textContent='';
+  chart();
+}
+function chart(){
+  const c=$('cv'),r=devicePixelRatio||1,W=c.clientWidth,H=130;
+  if(c.width!==Math.round(W*r)){c.width=Math.round(W*r);c.height=H*r}
+  const g=c.getContext('2d');g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,W,H);
+  g.font='13px system-ui';g.fillStyle='#a3b9bf';
+  const d=rec.slice(-600);
+  if(d.length<2){g.fillText('Hier erscheint der Verlauf der letzten 10 Minuten.',0,H/2);return}
+  let m=100;for(const x of d)m=Math.max(m,x.p||0,x.w);m=Math.ceil(m/100)*100;
+  const L=34,X=i=>L+i/(Math.max(d.length,60)-1)*(W-L),Y=v=>H-6-v/m*(H-20);
+  g.strokeStyle='#2f4f5b';g.lineWidth=1;
+  for(const v of [0,m/2,m]){g.beginPath();g.moveTo(L,Y(v));g.lineTo(W,Y(v));g.stroke();g.fillText(v,0,Y(v)+4)}
+  const line=(k,col,w)=>{g.strokeStyle=col;g.lineWidth=w;g.beginPath();let up=true;d.forEach((x,i)=>{if(x[k]==null){up=true;return}up?g.moveTo(X(i),Y(x[k])):g.lineTo(X(i),Y(x[k]));up=false});g.stroke()};
+  line('p','#7fd0e0',2);line('w','#f5b83d',2);
+}
+document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{
+  const d=+b.dataset.d;
+  if(cfg.mode==='interval'){if(!segs.length){say('Im Intervallmodus stellst du die Watt unten ein, während der Fahrt verschieben die Tasten den ganzen Plan.');return}offset+=d}
+  else{cfg.watt=clamp(cfg.watt+d);store()}
+  apply();draw();
+});
+[100,125,150,175,200,250].forEach(w=>{const b=document.createElement('button');b.textContent=w+' W';b.onclick=()=>{cfg.watt=clamp(w);store();apply();draw()};$('presets').append(b)});
+for(const b of $('modes').children)b.onclick=()=>{
+  if(b.dataset.m==='interval'&&elapsed){say('Für Intervalle bitte zuerst „Neue Fahrt“ wählen.',true);return}
+  cfg.mode=b.dataset.m;store();ui()};
+for(const k of ['wuM','wuW','onM','onW','ofM','ofW','cdM','cdW','rep']){$(k).value=cfg[k];$(k).oninput=()=>{const v=parseFloat($(k).value);cfg[k]=isFinite(v)&&v>=0?v:0;store();ui()}}
+$('guard').checked=cfg.guard;$('guard').onchange=()=>{cfg.guard=$('guard').checked;store()};
+
+/* ---------- Export ---------- */
+function tcx(){
+  const iso=t=>new Date(t).toISOString(),ps=rec.filter(r=>r.p!=null);
+  const pts=rec.map(r=>`<Trackpoint><Time>${iso(r.t)}</Time><DistanceMeters>${r.d.toFixed(1)}</DistanceMeters>`+
+    (r.h?`<HeartRateBpm><Value>${Math.round(r.h)}</Value></HeartRateBpm>`:'')+
+    (r.c!=null?`<Cadence>${Math.min(254,Math.round(r.c))}</Cadence>`:'')+
+    `<Extensions><TPX xmlns="http://www.garmin.com/xmlschemas/ActivityExtension/v2">${r.v!=null?`<Speed>${(r.v/3.6).toFixed(2)}</Speed>`:''}<Watts>${Math.max(0,Math.round(r.p||0))}</Watts></TPX></Extensions></Trackpoint>`).join('\n');
+  const kcal=Math.min(65535,Math.round(ps.reduce((a,r)=>a+r.p,0)/1000));
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Biking"><Id>${iso(rec[0].t)}</Id><Lap StartTime="${iso(rec[0].t)}"><TotalTimeSeconds>${Math.round(elapsed)}</TotalTimeSeconds><DistanceMeters>${dist.toFixed(1)}</DistanceMeters><Calories>${kcal}</Calories><Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>
+${pts}
+</Track></Lap></Activity></Activities></TrainingCenterDatabase>`;
+}
+$('save').onclick=async()=>{
+  const name='Kickr_'+new Date(rec[0].t).toISOString().slice(0,16).replace(/[:T]/g,'-')+'.tcx',xml=tcx();
+  if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&navigator.canShare){ // iPhone: Teilen-Menü statt Download
+    const file=new File([xml],name,{type:'application/octet-stream'});
+    if(navigator.canShare({files:[file]}))try{await navigator.share({files:[file]});saved=true;return}
+    catch(e){if(e.name==='AbortError')return}
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([xml],{type:'application/vnd.garmin.tcx+xml'}));
+  a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);saved=true;
+};
+addEventListener('beforeunload',e=>{if(!saved)e.preventDefault()});
+addEventListener('resize',draw);
+setInterval(()=>{tick();draw()},250);
+ui();
+if(!navigator.bluetooth)noBT();
+</script>
+</body>
+</html>
