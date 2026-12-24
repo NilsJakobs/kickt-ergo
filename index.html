@@ -117,11 +117,20 @@ input[type=number]{width:100%;min-height:46px;background:var(--panel);border:1px
   <label class="one"><span>Dein Maximalpuls, für die Zonen</span><input type="number" id="maxHR" min="120" max="230" inputmode="numeric"></label>
   <label class="check"><input type="checkbox" id="guard"><span>Entlasten bei niedriger Trittfrequenz: unter 45 U/min halbiert sich das Ziel, ab 60 U/min gilt es wieder voll.</span></label>
   <p class="lab">Tasten am Zwift Ride: Schalttasten und Hebel rechts +5 W, links −5 W. Steuerkreuz hoch und runter ±25 W. A startet und pausiert. Beim Training nach Puls ändern sie den Ziel-Puls um 1 oder 5 Schläge.</p>
+  <p class="lab" id="ver"></p>
 </main>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
+const VER=4;
+// Bluefy liefert Fehler teils als Text statt als Error-Objekt
+const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
+const cancelled=e=>!!e&&(e.name==='NotFoundError'||/cancel|abgebrochen/i.test(why(e)));
+const send=(c,d)=>{ // nicht jeder Browser kennt alle Schreibarten
+  if(c.properties&&c.properties.write===false&&c.writeValueWithoutResponse)return c.writeValueWithoutResponse(d);
+  return c.writeValueWithResponse?c.writeValueWithResponse(d):c.writeValue(d);
+};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const now=()=>Date.now();
 const fmt=s=>{s=Math.max(0,Math.round(s));const h=s/3600|0,m=(s%3600)/60|0,x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
@@ -146,8 +155,7 @@ function command(t,bytes){ // schreibt und wartet auf die Quittung des Trainers
     const to=setTimeout(()=>{t.waiter=null;rej(new Error('Keine Antwort vom Kickr'))},3000);
     t.waiter={op:bytes[0],done(ok,code){clearTimeout(to);t.waiter=null;ok?res():rej(Object.assign(new Error('Kickr lehnt Befehl ab (Code '+code+')'),{code}))}};
     const d=new Uint8Array(bytes);
-    const w=t.cp.properties.write?t.cp.writeValueWithResponse(d):t.cp.writeValueWithoutResponse(d);
-    w.catch(e=>{clearTimeout(to);t.waiter=null;rej(e)});
+    Promise.resolve().then(()=>send(t.cp,d)).catch(e=>{clearTimeout(to);t.waiter=null;rej(e)});
   });
 }
 function onReply(t,dv){
@@ -177,7 +185,7 @@ async function pump(){
     try{w==='free'?await sendFree(t):await sendErg(t,w);if(t===trainer)sent=w;if(fails)say('Verbunden. Steuerung läuft wieder.');fails=0}
     catch(e){
       if(t!==trainer)continue;
-      if(++fails>3){say('Widerstand konnte nicht gesetzt werden: '+e.message+'. Andere Apps schließen und neu verbinden.',true);break}
+      if(++fails>3){say('Widerstand konnte nicht gesetzt werden: '+why(e)+'. Andere Apps schließen und neu verbinden.',true);break}
       await sleep(300);
       if(t.kind==='ftms'&&e.code===5)try{await command(t,[0x00])}catch(_){}
     }
@@ -217,8 +225,11 @@ let src={power:false,crank:false};
 function gotBike(o){if(o.v!=null)live.v=o.v;if(o.p!=null&&!src.power)put('p',o.p);if(o.c!=null&&!src.crank)put('c',o.c);tick()}
 function gotPower(o){src.power=true;put('p',o.p);if(o.hasCrank)src.crank=true;if(o.c!=null)put('c',o.c);tick()}
 
+let step='';
 async function open(dev){
+  step='Verbindungsaufbau';
   const g=await dev.gatt.connect();
+  step='Dienste lesen';
   crank=null;src={power:false,crank:false};
   const t={dev,kind:null,cp:null,waiter:null};
   const svc=async u=>{try{return await g.getPrimaryService(u)}catch(e){return null}};
@@ -227,7 +238,7 @@ async function open(dev){
   const fs=await svc(FTMS),ps=await svc(CPS);
   const fcp=await chr(fs,0x2AD9);
   const setup=async(kind,cp,init)=>{
-    t.kind=kind;t.cp=cp;await sub(cp,dv=>onReply(t,dv));
+    step='Steuerung anfordern ('+(kind==='ftms'?'FTMS':'Wahoo')+')';t.kind=kind;t.cp=cp;await sub(cp,dv=>onReply(t,dv));
     for(const b of init)await command(t,b);
   };
   let err=null;
@@ -241,6 +252,7 @@ async function open(dev){
     const r=await chr(fs,0x2AD8);
     if(r)try{const d=await r.readValue();const lo=d.getInt16(0,true),hi=d.getInt16(2,true);if(hi>lo&&hi>=100)range={min:Math.max(0,lo),max:hi}}catch(e){}
   }
+  step='Messwerte abonnieren';
   const bd=await chr(fs,0x2AD2);if(bd)await sub(bd,dv=>gotBike(parseBike(dv)));
   const pm=await chr(ps,0x2A63);if(pm)await sub(pm,dv=>gotPower(parsePower(dv)));
   return t;
@@ -252,8 +264,8 @@ async function use(dev){
   apply();ui();
 }
 async function onLost(){
-  trainer=null;sent=null;live.p=live.c=live.v=null;
-  if(userClosed){say('Verbindung getrennt.');ui();return}
+  const had=trainer;trainer=null;sent=null;live.p=live.c=live.v=null;
+  if(userClosed){if(had)say('Verbindung getrennt.');ui();return}
   if(reconnecting)return;reconnecting=true;
   const resume=run;pause();ui();
   for(let i=0;i<20&&!userClosed;i++){
@@ -274,6 +286,7 @@ $('conn').onclick=async()=>{
     userClosed=true;await sleep(400);device.gatt.disconnect();return;
   }
   if(noBT())return;
+  step='Geräteauswahl';
   try{
     const dev=await navigator.bluetooth.requestDevice({
       filters:[{services:[FTMS]},{services:[CPS]},{namePrefix:'KICKR'},{namePrefix:'Wahoo'}],
@@ -281,11 +294,15 @@ $('conn').onclick=async()=>{
     userClosed=false;
     if(device!==dev){device=dev;dev.addEventListener('gattserverdisconnected',onLost)}
     reconnecting=true;say('Verbinde …');$('conn').disabled=true;
-    await use(dev);
+    try{await use(dev)}catch(e){ // zweiter Versuch, der erste scheitert oft beim Aufwachen
+      say('Erster Versuch fehlgeschlagen, ich probiere es noch einmal …');
+      try{dev.gatt.disconnect()}catch(_){}
+      await sleep(1500);await use(dev);
+    }
   }catch(e){
-    if(e.name==='NotFoundError')say('Kein Trainer ausgewählt.');
+    if(step==='Geräteauswahl'&&cancelled(e))say('Kein Trainer ausgewählt.');
     else{userClosed=true;try{device&&device.gatt.disconnect()}catch(_){}
-      await sleep(50);say('Verbindung fehlgeschlagen: '+e.message+'. Ist der Kickr noch mit einer anderen App verbunden?',true)}
+      await sleep(50);say(`Verbindung fehlgeschlagen bei „${step}“: ${why(e)}. Ist der Kickr noch mit einer anderen App verbunden?`,true)}
   }
   reconnecting=false;$('conn').disabled=false;ui();
 };
@@ -305,7 +322,7 @@ $('hrconn').onclick=async()=>{
       for(let i=0;i<20;i++){await sleep(3000);try{await link();return}catch(e){}}
     });
     await link();
-  }catch(e){if(e.name!=='NotFoundError')say('Pulsgurt: '+e.message,true)}
+  }catch(e){if(!cancelled(e))say('Pulsgurt: '+why(e),true)}
 };
 
 /* ---------- Bluetooth: Tasten des Zwift Ride ---------- */
@@ -352,7 +369,7 @@ async function zrOpen(d){
   const listen=async(n)=>{const c=await s.getCharacteristic(zrChar(n));c.addEventListener('characteristicvaluechanged',e=>zrData(e.target.value));await c.startNotifications()};
   await listen(2);await listen(4);
   const rx=await s.getCharacteristic(zrChar(3)),hi=new TextEncoder().encode('RideOn');
-  await(rx.properties.writeWithoutResponse?rx.writeValueWithoutResponse(hi):rx.writeValueWithResponse(hi));
+  await(rx.writeValueWithoutResponse&&rx.properties&&rx.properties.writeWithoutResponse?rx.writeValueWithoutResponse(hi):send(rx,hi));
   $('zrconn').textContent='Zwift Ride trennen';
 }
 $('zrconn').onclick=async()=>{
@@ -368,7 +385,7 @@ $('zrconn').onclick=async()=>{
     })}
     await zrOpen(d);zr=d;
     say('Zwift Ride verbunden. Rechts schalten: +5 W, links: −5 W.');
-  }catch(e){zr=null;$('zrconn').textContent='Zwift Ride verbinden';if(e.name!=='NotFoundError')say(e.message,true)}
+  }catch(e){zr=null;$('zrconn').textContent='Zwift Ride verbinden';if(!cancelled(e))say('Zwift Ride: '+why(e),true)}
 };
 
 /* ---------- Demo ---------- */
@@ -627,7 +644,12 @@ addEventListener('beforeunload',e=>{if(!saved)e.preventDefault()});
 addEventListener('resize',draw);
 setInterval(()=>{tick();draw()},250);
 ui();
+$('ver').textContent='Version '+VER;
 if(!navigator.bluetooth)noBT();
+if(location.protocol==='https:')fetch(location.pathname,{cache:'no-store'}).then(r=>r.text()).then(t=>{ // alte Kopie im Zwischenspeicher erkennen
+  const n=+(t.match(/const VER=(\d+)/)||[])[1];
+  if(n>VER&&!trainer&&!rec.length&&!location.search.includes('v='+n))location.replace(location.pathname+'?v='+n);
+}).catch(()=>{});
 </script>
 </body>
 </html>
