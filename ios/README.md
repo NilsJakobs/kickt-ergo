@@ -10,7 +10,7 @@ iOS-App (ab iOS 16), die einen Wahoo Kickr im ERG-Modus steuert.
 ## Bauen ohne Xcode
 
 1. Jeder Push, der `ios/` ändert, startet unter „Actions“ den Build.
-2. Im fertigen Lauf unter „Artifacts“ `KickrErgo` laden und entpacken, darin liegt `KickrErgo.ipa`.
+2. Die fertige IPA liegt danach unter `download/KickrErgo.ipa`.
 3. Die IPA mit SideStore oder Sideloadly und einer Apple-ID installieren.
 4. Auf dem iPhone unter Einstellungen > Allgemein > VPN & Geräteverwaltung der Apple-ID vertrauen und unter Datenschutz & Sicherheit den Entwicklermodus einschalten.
 

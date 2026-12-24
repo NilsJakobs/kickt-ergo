@@ -4,7 +4,7 @@ on:
     paths: ['ios/**', '.github/workflows/build.yml']
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write   # legt die fertige IPA unter download/ ab
 jobs:
   build:
     runs-on: macos-26
@@ -49,3 +49,15 @@ jobs:
           name: Screenshot
           path: ios/screen.png
           if-no-files-found: ignore
+      - name: IPA im Repository ablegen
+        working-directory: .
+        run: |
+          mkdir -p download
+          cp ios/KickrErgo.ipa download/
+          if [ -f ios/screen.png ]; then cp ios/screen.png download/; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add download
+          git commit -m 'Neue IPA' || exit 0
+          git pull --rebase origin main
+          git push origin HEAD:main
