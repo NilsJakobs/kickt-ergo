@@ -123,9 +123,35 @@ input[type=number]{width:100%;min-height:46px;background:var(--panel);border:1px
 "use strict";
 const $=id=>document.getElementById(id);
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=4;
+const VER=5;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
+const detail=e=>{ // alles, was der Browser zum Fehler hergibt
+  if(typeof e==='string')return e;
+  if(!e)return String(e);
+  const o={};try{for(const k of Object.getOwnPropertyNames(e))if(k!=='stack'&&typeof e[k]!=='function')o[k]=String(e[k])}catch(_){}
+  return[e.name,e.message].filter(Boolean).join(': ')||`${String(e)} ${JSON.stringify(o)}`;
+};
+const IOS=/iPhone|iPad|iPod|Bluefy/i.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+const full=u=>typeof u==='number'?`0000${u.toString(16).padStart(4,'0')}-0000-1000-8000-00805f9b34fb`:u;
+/* Geräteauswahl. Bluefy kommt nicht mit jeder Filterform zurecht, deshalb dort alle Geräte zeigen.
+   Scheitert ein Aufruf sofort, war die Liste nie offen, dann folgt die nächste Form. */
+async function pick(filters,services){
+  const ids=services.map(full);
+  const forms=IOS?[{acceptAllDevices:true,optionalServices:ids},{acceptAllDevices:true,optionalServices:services},{filters:[{services:[ids[0]]}],optionalServices:ids},{filters:[filters[0]]},{acceptAllDevices:true}]
+    :[{filters,optionalServices:services}];
+  const log=[];
+  for(let i=0;i<forms.length;i++){
+    const t=performance.now();
+    try{return await navigator.bluetooth.requestDevice(forms[i])}
+    catch(e){
+      const ms=Math.round(performance.now()-t);log.push(`${i+1}: ${detail(e)} (${ms} ms)`);
+      if(ms>1200)throw Object.assign(new Error('Kein Gerät ausgewählt'),{name:'NotFoundError'});
+      if(!IOS)throw e;
+    }
+  }
+  throw new Error('Die Geräteliste öffnet sich nicht. '+log.join(' | '));
+}
 const cancelled=e=>!!e&&(e.name==='NotFoundError'||/cancel|abgebrochen/i.test(why(e)));
 const send=(c,d)=>{ // nicht jeder Browser kennt alle Schreibarten
   if(c.properties&&c.properties.write===false&&c.writeValueWithoutResponse)return c.writeValueWithoutResponse(d);
@@ -288,9 +314,7 @@ $('conn').onclick=async()=>{
   if(noBT())return;
   step='Geräteauswahl';
   try{
-    const dev=await navigator.bluetooth.requestDevice({
-      filters:[{services:[FTMS]},{services:[CPS]},{namePrefix:'KICKR'},{namePrefix:'Wahoo'}],
-      optionalServices:[FTMS,CPS,WAHOO_SVC]});
+    const dev=await pick([{services:[FTMS]},{services:[CPS]},{namePrefix:'KICKR'},{namePrefix:'Wahoo'}],[FTMS,CPS,WAHOO_SVC]);
     userClosed=false;
     if(device!==dev){device=dev;dev.addEventListener('gattserverdisconnected',onLost)}
     reconnecting=true;say('Verbinde …');$('conn').disabled=true;
@@ -300,7 +324,7 @@ $('conn').onclick=async()=>{
       await sleep(1500);await use(dev);
     }
   }catch(e){
-    if(step==='Geräteauswahl'&&cancelled(e))say('Kein Trainer ausgewählt.');
+    if(step==='Geräteauswahl'&&cancelled(e))say(IOS?'Kein Gerät ausgewählt. Tippe erneut auf „Kickr verbinden“ und wähl in der Liste den Eintrag, der mit KICKR beginnt.':'Kein Trainer ausgewählt.');
     else{userClosed=true;try{device&&device.gatt.disconnect()}catch(_){}
       await sleep(50);say(`Verbindung fehlgeschlagen bei „${step}“: ${why(e)}. Ist der Kickr noch mit einer anderen App verbunden?`,true)}
   }
@@ -376,7 +400,7 @@ $('zrconn').onclick=async()=>{
   if(zr){zrStop=true;const d=zr;zr=null;d.gatt.disconnect();$('zrconn').textContent='Zwift Ride verbinden';return}
   if(noBT())return;
   try{
-    const d=await navigator.bluetooth.requestDevice({filters:[{services:[ZR]},{namePrefix:'Zwift'}],optionalServices:[ZR,ZR_OLD]});
+    const d=await pick([{services:[ZR]},{namePrefix:'Zwift'}],[ZR,ZR_OLD]);
     zrStop=false;$('zrconn').textContent='Verbinde …';
     if(!d.zrBound){d.zrBound=true;d.addEventListener('gattserverdisconnected',async()=>{
       zrHeld=new Set();$('zrconn').textContent='Zwift Ride verbinden';
