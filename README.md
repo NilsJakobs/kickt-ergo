@@ -12,3 +12,5 @@ Beim Training nach Puls ändern sie den Ziel-Puls. Dafür ist ein Bluetooth-Puls
 Ab Firmware 1.3 muss der Zwift Ride einmal am Tag in der Zwift-App entsperrt werden.
 
 Trainings lassen sich benennen und speichern. Der FTP-Test ist ein Stufentest, die FTP ergibt sich aus 75 % der besten Minute. Beim Training nach Puls steigt der Ziel-Puls in der eingestellten Einfahrzeit langsam an.
+
+Eigene Trainings entstehen im Editor aus Abschnitten, Rampen und Wiederholungen, mit Vorgabe in Watt oder als Puls.
