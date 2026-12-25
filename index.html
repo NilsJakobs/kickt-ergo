@@ -191,12 +191,24 @@ canvas{width:100%;height:150px;display:block}
 #lookbtn{justify-self:center;margin:-6px 0}
 #look{display:grid;gap:12px}
 #look h3{font-size:15px;font-weight:600;color:var(--dim)}
-.pickrow{display:grid;grid-template-columns:minmax(0,1fr) auto 44px 44px;align-items:center;min-height:52px}
 body[data-tab=live] main{overflow-anchor:none}
-.pickrow button{min-width:44px}
-.pickrow button{background:none;padding:0;min-height:48px;font-size:19px;color:var(--dim)}
+#picks{position:relative;padding-top:30px}
+.pickrow{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto 46px 54px;align-items:center;min-height:54px;padding-left:14px;background:var(--tray);border-top:1px solid var(--line)}
+.pickrow:nth-child(1),.pickrow:nth-child(4){border-top:0;border-radius:16px 16px 0 0}
+.pickrow:nth-child(3),.pickrow:last-child{border-radius:0 0 16px 16px}
+.pickrow:nth-child(4){margin-top:42px}
+.pickrow:nth-child(4):last-child,.pickrow:only-child{border-radius:16px}
+.pickrow:nth-child(1)::before,.pickrow:nth-child(4)::before{content:'Groß im Instrument';position:absolute;left:0;bottom:calc(100% + 6px);font-size:15px;font-weight:600;color:var(--dim)}
+.pickrow:nth-child(4)::before{content:'Darunter'}
+.pickrow button{background:none;padding:0;min-height:50px;font-size:19px;color:var(--dim)}
 .pickrow button:active{color:var(--text)}
-.pickrow .big3{background:var(--key);color:var(--text);font-size:14px;padding:0 12px;min-height:44px;margin-right:4px}
+.pickrow .big3{background:var(--key);color:var(--text);font-size:14px;padding:0 12px;min-height:44px}
+.pickrow:nth-child(-n+3) .big3{visibility:hidden}
+.pickrow .grip{touch-action:none;cursor:grab;display:grid;place-items:center;align-self:stretch}
+.grip svg{width:24px;height:24px;pointer-events:none}
+.pickrow.drag{z-index:2;background:var(--key2);border-radius:14px;box-shadow:0 0 0 2px var(--ist),0 10px 24px rgb(0 0 0/.45)}
+.pickrow.drag::before{visibility:hidden}
+.pickrow.drag .grip{color:var(--text);cursor:grabbing}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:-4px}
 .chips button{min-height:46px;padding:6px 14px;font-size:15px}
 
@@ -427,7 +439,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=20;
+const VER=21;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -1294,19 +1306,51 @@ function lookKeep(fn){ // Änderungen darüber sollen die Seite nicht unter dem 
   fn();fix();requestAnimationFrame(()=>requestAnimationFrame(fix));
 }
 const lookSave=()=>lookKeep(()=>{store();lookUi();ui();redraw()});
+/* Feld mit dem Finger verschieben. Die gezogene Zeile bleibt im Dokument an ihrem Platz, die anderen rücken um sie herum. */
+function dragRow(e,row,grip){
+  if(e.button>0||row.classList.contains('drag'))return;
+  e.preventDefault();try{grip.setPointerCapture(e.pointerId)}catch(_){}
+  const box=row.parentNode,id=e.pointerId,grab=e.clientY-row.getBoundingClientRect().top;const y0=e.clientY;let y=y0,on=true;
+  const slide=(o,from)=>{const d=from-o.offsetTop;if(d&&o.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches)o.animate([{transform:`translateY(${d}px)`},{transform:'none'}],{duration:140,easing:'ease-out'})};
+  const place=()=>{
+    const t=y-grab-box.getBoundingClientRect().top,mid=t+row.offsetHeight/2,half=o=>o.offsetTop+o.offsetHeight/2;let o;
+    while((o=row.nextElementSibling)&&mid>half(o)){const from=o.offsetTop;row.before(o);slide(o,from)}
+    while((o=row.previousElementSibling)&&mid<half(o)){const from=o.offsetTop;row.after(o);slide(o,from)}
+    row.style.transform=`translateY(${Math.round(Math.max(-20,Math.min(box.offsetHeight-row.offsetHeight+20,t))-row.offsetTop)}px)`;
+  };
+  const step=()=>{ // am oberen und unteren Rand mitscrollen
+    if(!on)return;
+    const low=$('dock').getBoundingClientRect().top-70,v=y<80&&y<y0-8&&row.previousElementSibling?(y-80)/6:y>low&&y>y0+8&&row.nextElementSibling?(y-low)/6:0;
+    if(v){scrollBy(0,Math.max(-14,Math.min(14,v)));place()}
+    requestAnimationFrame(step);
+  };
+  const move=q=>{if(q.pointerId===id){y=q.clientY;place()}};
+  const end=q=>{
+    if(q.pointerId!==id)return;
+    on=false;removeEventListener('pointermove',move);removeEventListener('pointerup',end);removeEventListener('pointercancel',end);
+    row.classList.remove('drag');row.style.transform='';
+    const now=[...box.children].map(o=>o.dataset.k);
+    if(q.type==='pointerup'&&now.join()!==cfg.fields.join()){cfg.fields=now;lookSave()}else lookUi(); // abgebrochen: alles bleibt wie vorher
+  };
+  addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('pointercancel',end);
+  row.classList.add('drag');place();requestAnimationFrame(step);
+}
 function lookUi(){
   const el=$('look');el.hidden=!looking;txt('lookbtn',looking?'Fertig':'Anzeige anpassen');if(!looking)return;
   el.innerHTML='';const f=cfg.fields;
-  const icon=(t,label,fn,off)=>{const b=node('button','',t);b.type='button';b.setAttribute('aria-label',label);b.disabled=!!off;b.onclick=fn;return b};
-  const group=(title,from,to)=>{
-    if(from>=f.length)return;
-    const g=node('div','group');
-    f.slice(from,to).forEach((k,n)=>{const i=from+n,name=FIELD[k][1],row=node('div','pickrow'),move=d=>()=>{f.splice(i,1);f.splice(i+d,0,k);lookSave()};
-      const big=node('button','big3','Groß');big.type='button';big.setAttribute('aria-label',name+' groß anzeigen');big.onclick=()=>{f.splice(i,1);f.unshift(k);lookSave()};
-      row.append(node('span','',name),i<3?icon('↓',name+' nach unten',move(1),i===f.length-1):big,icon('↑',name+' nach oben',move(-1),i===0),icon('×',name+' entfernen',()=>{f.splice(i,1);lookSave()},f.length===1));g.append(row)});
-    el.append(node('h3','',title),g);
-  };
-  el.append(node('h2','','Felder'));group('Groß im Instrument',0,3);group('Darunter',3);
+  const btn=(cls,t,label,fn)=>{const b=node('button',cls,t);b.type='button';b.setAttribute('aria-label',label);b.onclick=fn;return b};
+  const box=node('div');box.id='picks';
+  f.forEach((k,i)=>{
+    const name=FIELD[k][1],row=node('div','pickrow'),x=btn('','×',name+' entfernen',()=>{f.splice(i,1);lookSave()}),g=btn('grip','',name+' verschieben',null);
+    row.dataset.k=k;x.disabled=f.length===1;g.innerHTML='<svg class="i" viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14"/></svg>';
+    g.onpointerdown=e=>dragRow(e,row,g);g.addEventListener('touchstart',e=>e.preventDefault(),{passive:false}); // sonst scrollt die Seite mit
+    g.onkeydown=e=>{ // mit der Tastatur: Pfeiltasten
+      const d=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0;if(!d||i+d<0||i+d>=f.length)return;
+      e.preventDefault();f.splice(i,1);f.splice(i+d,0,k);lookSave();$('picks').children[i+d].lastElementChild.focus();
+    };
+    row.append(node('span','',name),btn('big3','Groß',name+' groß anzeigen',()=>{f.splice(i,1);f.unshift(k);lookSave()}),x,g);box.append(row);
+  });
+  el.append(node('h2','','Felder'),node('p','lab','Zieh ein Feld am Griff rechts an die Stelle, an der du es haben willst.'),box);
   const left=Object.keys(FIELD).filter(k=>!f.includes(k));
   if(left.length)el.append(node('h2','','Feld hinzufügen'));
   for(const g of new Set(left.map(k=>FIELD[k][0]))){
