@@ -13,6 +13,8 @@ body{background:var(--bg);color:var(--text);font:16px/1.4 system-ui,-apple-syste
 main{max-width:760px;margin:auto;padding:max(12px,env(safe-area-inset-top)) 16px calc(84px + env(safe-area-inset-bottom));display:grid;gap:14px}
 button,input{font:inherit;color:inherit}
 button{background:var(--panel);border:1px solid var(--line);border-radius:10px;min-height:48px;padding:8px 14px;cursor:pointer}
+html{-webkit-tap-highlight-color:transparent}
+button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button:active{background:var(--line)}
 button:disabled{opacity:.45;cursor:default}
 :focus-visible{outline:3px solid var(--power);outline-offset:2px}
@@ -266,8 +268,11 @@ nav button[aria-current=page]{background:var(--panel);color:var(--text);font-wei
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
+// Schreibt nur bei einer Änderung, sonst ordnet der Browser die Seite unnötig neu an
+const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
+document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=17;
+const VER=18;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -857,7 +862,7 @@ function target(){if(hrMode())return clamp(hr.w===null?hrClamp(cfg.hrMin):hrClam
 function apply(){if(trainer)setWant(run?(low?Math.max(range.min,Math.round(target()/2)):target()):'free')}
 let lock=null;
 async function wake(){try{if(run&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){wake();redraw()}}); // iOS wirft Zeichenflächen im Hintergrund manchmal weg
 let usedPlan=false,rideName='',durDone=false;
 const timed=()=>cfg.dur>0&&!durDone&&!usedPlan&&(cfg.mode==='manual'||cfg.mode==='hr'); // geplante Dauer läuft
 const noHR='Für das Training nach Puls bitte zuerst den Pulsgurt verbinden und anlegen.';
@@ -890,7 +895,7 @@ $('skip').onclick=()=>{if(segs.length)nextSeg();else if(warming()){warmOn=false;
 $('reset').onclick=()=>{
   if(!saved&&!$('reset').dataset.sure){$('reset').dataset.sure=1;$('reset').textContent='Wirklich verwerfen?';setTimeout(()=>{delete $('reset').dataset.sure;$('reset').textContent='Neue Fahrt'},4000);return}
   delete $('reset').dataset.sure;$('reset').textContent='Neue Fahrt';
-  pause();keep();if(rec.length)closeRide(RIDE+rec[0].t);resumeSeen.at=0;learnSoon();if(tab==='live')showTab('drive');keptN=0;elapsed=0;rec=[];lastSample=-1;dist=0;segs=[];segI=0;segT=0;offset=0;saved=true;usedPlan=warmOn=durDone=false;rideName='';hr.w=null;hr.alarm='';store();ui();
+  pause();keep();if(rec.length)closeRide(RIDE+rec[0].t);newest.k=0;learnSoon();if(tab==='live')showTab('drive');keptN=0;elapsed=0;rec=[];lastSample=-1;dist=0;segs=[];segI=0;segT=0;offset=0;saved=true;usedPlan=warmOn=durDone=false;rideName='';hr.w=null;hr.alarm='';store();ui();
 };
 function tick(){ // läuft per Timer und bei jedem Messwert, damit es auch im Hintergrund weitergeht
   const n=now();
@@ -927,11 +932,28 @@ function tick(){ // läuft per Timer und bei jedem Messwert, damit es auch im Hi
 const hist=[];
 
 /* ---------- Oberfläche ---------- */
+/* Kennzahlen der laufenden Fahrt: rechnet nur neue Messpunkte dazu statt jedes Mal die ganze Fahrt */
+let tally={of:null,i:0};
+function stats(){
+  if(tally.of!==rec||tally.i>rec.length)tally={of:rec,i:0,n:0,p:0,max:0,hn:0,h:0,win:[],w:0,q:0,qn:0};
+  const t=tally;
+  for(;t.i<rec.length;t.i++){
+    const x=rec[t.i];
+    if(x.h){t.h+=x.h;t.hn++}
+    if(x.p==null)continue;
+    t.n++;t.p+=x.p;t.max=Math.max(t.max,x.p);
+    t.win.push(x.p);t.w+=x.p;if(t.win.length>30)t.w-=t.win.shift();
+    if(t.win.length===30){t.q+=(t.w/30)**4;t.qn++}
+  }
+  t.np=t.n<120?null:(t.q/t.qn)**.25; // wie npOf()
+  return t;
+}
 $('go2').onclick=()=>{if(run||elapsed)showTab('live');else start()};
 $('wattin').onchange=()=>{const v=parseFloat($('wattin').value);if(isFinite(v)){cfg.watt=clamp(v);store();apply()}ui()};
 function linksUi(){
   const x=(n,up,want)=>up?`${n} <b>verbunden</b>`:want?`<span class="off">${n} wird gesucht</span>`:'';
-  $('links').innerHTML=[x('Kickr',trainer,!!device&&!userClosed),x('Puls',belt.up||(trainer&&trainer.kind==='demo'),belt.want),x('Zwift Ride',zr.up,zr.want)].filter(Boolean).join(', ')||'Noch nichts verbunden. Das geht im Tab „Training“.';
+  const h=[x('Kickr',trainer,!!device&&!userClosed),x('Puls',belt.up||(trainer&&trainer.kind==='demo'),belt.want),x('Zwift Ride',zr.up,zr.want)].filter(Boolean).join(', ')||'Noch nichts verbunden. Das geht im Tab „Training“.';
+  if(h!==linksUi.h)$('links').innerHTML=linksUi.h=h;
 }
 function ui(){
   document.body.classList.toggle('riding',run);resumeUi();linksUi();
@@ -958,46 +980,55 @@ function ui(){
   const pl=plan();$('total').textContent='Gesamt '+fmt(pl.reduce((a,s)=>a+s.d,0));
   draw();
 }
+const navLive=document.querySelector('nav [data-tab=live]');
 function draw(){
-  document.querySelector('nav [data-tab=live]').textContent=run&&tab!=='live'?`Live ${fmt(Math.floor(elapsed))}`:'Live';
+  txt(navLive,run&&tab!=='live'?`Live ${fmt(Math.floor(elapsed))}`:'Live');
   if(tab!=='live')return;
-  if(run)linksUi();
-  if(hrMode()){$('tgt').textContent=Math.round(goal());$('tunit').textContent=`Schläge/min, gerade ${low?Math.round(target()/2):target()} Watt`}else{$('tunit').textContent='Watt';$('tgt').textContent=isPlan()&&!segs.length?clamp((plan()[0]||{a:0}).a):target()}
-  $('tlab').textContent=hrMode()?(hr.alarm||(low?'Ziel-Puls (Watt gerade halbiert)':inPlan()&&offset?`Ziel-Puls (${offset>0?'+':'−'}${Math.abs(offset)} zum Plan)`:warming()?`Ziel-Puls, steigt bis ${cfg.hrT}`:'Ziel-Puls')):low?'Ziel (gerade halbiert)':isPlan()&&offset?`Ziel (${offset>0?'+':'−'}${Math.abs(offset)} W zum Plan)`:'Ziel';
-  $('vp').textContent=live.p==null?'–':Math.round(hist.reduce((a,x)=>a+x.p,0)/(hist.length||1));
-  $('vc').textContent=live.c==null?'–':Math.round(live.c);
-  $('vh').textContent=live.h||'–';
-  $('vt').textContent=fmt(Math.floor(elapsed));$('vt').className=elapsed>=3600?'long':'';
-  if(!inPlan()){const w=warming();if(w||timed()){$('segname').textContent=w?'Einfahren':rideName||'Geplante Dauer';$('segleft').textContent='noch '+fmt(Math.ceil((w?cfg.hrWarm:cfg.dur)*60-elapsed))}}
-  else{$('segname').textContent=segs[segI].n+(segs[segI+1]&&!(testing()&&segs[segI+1].k==='cd')?`, danach ${hrMode()?'Puls '+(segs[segI+1].h+offset):segs[segI+1].a+offset+' W'}`:'');$('segleft').textContent='noch '+fmt(Math.ceil(segs[segI].d-segT))}
-  const zi=live.h?zoneOf(live.h):null,zb=$('zone').firstElementChild;
-  $('vz').textContent=zi===null?'–':ZN[zi];zb.style.width=live.h?Math.min(100,live.h/cfg.maxHR*100)+'%':'0';if(zi!==null)zb.style.background=ZC[zi];
-  $('vd').textContent=(dist/1000).toFixed(1).replace('.',',');
-  const hs=rec.filter(r=>r.h);$('vb').textContent=hs.length?Math.round(hs.reduce((a,r)=>a+r.h,0)/hs.length):'–';for(const k of ['va','vn','vm','vi','vs','vk'])$(k).textContent='–';
-  if(rec.length){
-    const ps=rec.filter(r=>r.p!=null).map(r=>r.p),sum=ps.reduce((a,b)=>a+b,0);
-    if(ps.length){$('va').textContent=Math.round(sum/ps.length);const np=npOf(ps);$('vn').textContent=np===null?'–':Math.round(np);$('vm').textContent=ps.reduce((a,b)=>Math.max(a,b),0);
-      const l=loadOf(np,ps.length,cfg.ftp);if(l){$('vi').textContent=dec(l.f,2);$('vs').textContent=Math.round(l.tss)}$('vk').textContent=Math.round(sum/1000)}
-  }
   chart();
+  if(run)linksUi();
+  if(hrMode()){txt('tgt',Math.round(goal()));txt('tunit',`Schläge/min, gerade ${low?Math.round(target()/2):target()} Watt`)}else{txt('tunit','Watt');txt('tgt',isPlan()&&!segs.length?clamp((plan()[0]||{a:0}).a):target())}
+  txt('tlab',hrMode()?(hr.alarm||(low?'Ziel-Puls (Watt gerade halbiert)':inPlan()&&offset?`Ziel-Puls (${offset>0?'+':'−'}${Math.abs(offset)} zum Plan)`:warming()?`Ziel-Puls, steigt bis ${cfg.hrT}`:'Ziel-Puls')):low?'Ziel (gerade halbiert)':isPlan()&&offset?`Ziel (${offset>0?'+':'−'}${Math.abs(offset)} W zum Plan)`:'Ziel');
+  txt('vp',live.p==null?'–':Math.round(hist.reduce((a,x)=>a+x.p,0)/(hist.length||1)));
+  txt('vc',live.c==null?'–':Math.round(live.c));
+  txt('vh',live.h||'–');
+  txt('vt',fmt(Math.floor(elapsed)));$('vt').classList.toggle('long',elapsed>=3600);
+  if(!inPlan()){const w=warming();if(w||timed()){txt('segname',w?'Einfahren':rideName||'Geplante Dauer');txt('segleft','noch '+fmt(Math.ceil((w?cfg.hrWarm:cfg.dur)*60-elapsed)))}}
+  else{txt('segname',segs[segI].n+(segs[segI+1]&&!(testing()&&segs[segI+1].k==='cd')?`, danach ${hrMode()?'Puls '+(segs[segI+1].h+offset):segs[segI+1].a+offset+' W'}`:''));txt('segleft','noch '+fmt(Math.ceil(segs[segI].d-segT)))}
+  const zi=live.h?zoneOf(live.h):null,zb=$('zone').firstElementChild.style,zw=live.h?Math.min(100,live.h/cfg.maxHR*100).toFixed(1)+'%':'0';
+  txt('vz',zi===null?'–':ZN[zi]);if(draw.z!==zw+zi){draw.z=zw+zi;zb.width=zw;if(zi!==null)zb.background=ZC[zi]}
+  txt('vd',(dist/1000).toFixed(1).replace('.',','));
+  const s=stats(),l=s.n?loadOf(s.np,s.n,cfg.ftp):null;
+  txt('vb',s.hn?Math.round(s.h/s.hn):'–');
+  txt('va',s.n?Math.round(s.p/s.n):'–');txt('vn',s.n&&s.np!==null?Math.round(s.np):'–');txt('vm',s.n?s.max:'–');
+  txt('vi',l?dec(l.f,2):'–');txt('vs',l?Math.round(l.tss):'–');txt('vk',s.n?Math.round(s.p/1000):'–');
 }
 const ZC=['#8fa6b0','#6aa9f0','#6fca8c','#f09a4c','#ee6a62'],ZN=['Erholung','Grundlage','Tempo','Schwelle','Maximal'],ZF=[0,.6,.7,.8,.9];
 const zoneOf=h=>{const x=h/cfg.maxHR;let z=0;for(let i=1;i<5;i++)if(x>=ZF[i]-1e-9)z=i;return z};
 function thin(a,n){ // ganze Fahrt auf etwa n gleich lange Zeitabschnitte mitteln, Lücken bleiben Lücken
   if(!a.length)return a;
   const e0=a[0].e,k=(a[a.length-1].e-e0+1)/n;if(k<=1)return a;
-  const o=[],avg=(g,f)=>{let s=0,c=0;for(const x of g)if(x[f]!=null){s+=x[f];c++}return c?s/c:null};
-  for(let i=0;i<a.length;){const b=Math.floor((a[i].e-e0)/k),g=[];while(i<a.length&&Math.floor((a[i].e-e0)/k)===b)g.push(a[i++]);
-    o.push({...g[0],p:avg(g,'p'),h:avg(g,'h'),w:avg(g,'w'),t2:avg(g,'t2')})}
+  const o=[],F=['p','h','w','t2'];
+  for(let i=0;i<a.length;){
+    const b=Math.floor((a[i].e-e0)/k),x={...a[i]},s=[0,0,0,0],c=[0,0,0,0];
+    for(;i<a.length&&Math.floor((a[i].e-e0)/k)===b;i++)for(let f=0;f<4;f++){const v=a[i][F[f]];if(v!=null){s[f]+=v;c[f]++}}
+    for(let f=0;f<4;f++)x[F[f]]=c[f]?s[f]/c[f]:null;
+    o.push(x);
+  }
   return o;
 }
 const missing=a=>a.length?a[a.length-1].e+1-a.length:0; // Sekunden ohne Messwerte
-let whole={n:-1,d:[]};
+/* Diagramm: neu nur bei neuen Messpunkten, und erst mit dem nächsten Bild. Ist die App im Hintergrund, entfällt das Zeichnen von selbst. */
+let drawn='',frame=0;
+const chartKey=()=>[run,rec.length,rec.length&&rec[0].t,cfg.maxHR].join();
 function chart(){
-  if(!run&&whole.n!==rec.length)whole={n:rec.length,d:thin(rec,500)};
-  const from=rec.length?rec[rec.length-1].e-600:0;
-  plot($('cv'),run?rec.slice(-600).filter(x=>x.e>from):whole.d,run);
+  if(frame||drawn===chartKey())return;
+  frame=requestAnimationFrame(()=>{
+    frame=0;const c=$('cv'),n=rec.length,from=n?rec[n-1].e-600:0;
+    if(!c.clientWidth)return;
+    drawn=chartKey();plot(c,run?rec.slice(-600).filter(x=>x.e>from):thin(rec,500),run);
+  });
 }
+const redraw=()=>{cancelAnimationFrame(frame);frame=0;drawn='';draw()};
 function plot(c,d,run){
   const beats=d.some(x=>x.h),r=devicePixelRatio||1,W=c.clientWidth,H=beats?290:150;
   if(!W)return;
@@ -1020,13 +1051,20 @@ function plot(c,d,run){
   const Yp=panel('Leistung in Watt',24,122,0,m,[0,m/2,m]);
   line('p',Yp,'#7fd0e0',2);line('w',Yp,'#f5b83d',2);
   if(beats){
-    const v=d.flatMap(x=>[x.h,x.t2]).filter(x=>x),lo=Math.floor((Math.min(...v)-4)/20)*20,hi=Math.max(lo+40,Math.ceil((Math.max(...v)+4)/20)*20);
+    let a=1e9,b=0;for(const x of d)for(const q of [x.h,x.t2])if(q){a=Math.min(a,q);b=Math.max(b,q)}
+    const lo=Math.floor((a-4)/20)*20,hi=Math.max(lo+40,Math.ceil((b+4)/20)*20);
     const t=[];for(let x=lo;x<=hi;x+=hi-lo>80?40:20)t.push(x);
     const Yh=panel('Puls, Farbe nach Zone',168,266,lo,hi,t);
     line('t2',Yh,'#eef3ef',1.5,[5,5]);
-    g.lineWidth=2.5;g.lineCap='round';
-    for(let i=1;i<d.length;i++)if(d[i].h&&d[i-1].h&&!cut(i)){g.strokeStyle=ZC[zoneOf(d[i].h)];g.beginPath();g.moveTo(X(i-1),Yh(d[i-1].h));g.lineTo(X(i),Yh(d[i].h));g.stroke()}
-    g.lineCap='butt';
+    g.lineWidth=2.5;g.lineCap=g.lineJoin='round';
+    let z=-1;const end=()=>{if(z>=0)g.stroke();z=-1}; // aufeinanderfolgende Punkte derselben Zone in einem Strich
+    for(let i=1;i<d.length;i++){
+      if(!d[i].h||!d[i-1].h||cut(i)){end();continue}
+      const q=zoneOf(d[i].h);
+      if(q!==z){end();z=q;g.strokeStyle=ZC[q];g.beginPath();g.moveTo(X(i-1),Yh(d[i-1].h))}
+      g.lineTo(X(i),Yh(d[i].h));
+    }
+    end();g.lineCap='butt';g.lineJoin='miter';
   }
   g.fillStyle='#a3b9bf';g.textAlign='left';g.fillText(fmt(d[0].e),L,H-6);
   if(!run||span>60){g.textAlign='right';g.fillText(fmt(d[d.length-1].e),W,H-6)}
@@ -1044,17 +1082,23 @@ function npOf(P){ // Normalized Power: 30-s-Mittel, vierte Potenz, Mittel, viert
 const loadOf=(np,sec,ftp)=>np===null||!ftp?null:{f:np/ftp,tss:sec/3600*(np/ftp)**2*100};
 const dec=(x,n)=>x.toFixed(n).replace('.',',').replace('-','−');
 function analyse(a,usedPlan){
-  const mean=v=>v.length?v.reduce((p,q)=>p+q,0)/v.length:null;
-  const P=a.filter(x=>x.p!=null),B=a.filter(x=>x.h);
-  const o={avgP:mean(P.map(x=>x.p)),maxP:P.reduce((m,x)=>Math.max(m,x.p),0),avgH:mean(B.map(x=>x.h)),maxH:B.reduce((m,x)=>Math.max(m,x.h),0),np:null,drift:null,zones:[0,0,0,0,0]};
-  for(const x of B)o.zones[zoneOf(x.h)]++;
-  o.np=npOf(P.map(x=>x.p));o.sec=P.length;o.kj=P.reduce((q,x)=>q+x.p,0)/1000;
-  const D=a.filter(x=>x.e>=300&&x.h&&x.p>0);
-  if(!usedPlan&&D.length>=1200){const k=D.length>>1,ef=v=>mean(v.map(x=>x.p))/mean(v.map(x=>x.h));o.drift=(1-ef(D.slice(k))/ef(D.slice(0,k)))*100}
+  const o={avgP:null,maxP:0,avgH:null,maxH:0,np:null,drift:null,zones:[0,0,0,0,0]},P=[],D=[];let sp=0,sh=0,nh=0;
+  for(const x of a){
+    if(x.p!=null){P.push(x.p);sp+=x.p;o.maxP=Math.max(o.maxP,x.p)}
+    if(x.h){sh+=x.h;nh++;o.maxH=Math.max(o.maxH,x.h);o.zones[zoneOf(x.h)]++;if(x.e>=300&&x.p>0)D.push(x)}
+  }
+  if(P.length)o.avgP=sp/P.length;if(nh)o.avgH=sh/nh;
+  o.np=npOf(P);o.sec=P.length;o.kj=sp/1000;
+  if(!usedPlan&&D.length>=1200){
+    const k=D.length>>1,ef=(i,j)=>{const n=j-i;let p=0,h=0;for(;i<j;i++){p+=D[i].p;h+=D[i].h}return p/n/(h/n)};
+    o.drift=(1-ef(k,D.length)/ef(0,k))*100;
+  }
   return o;
 }
 function report(){
-  const el=$('report');el.hidden=run||rec.length<10;if(!el.hidden)el.innerHTML=reportHtml(rec,usedPlan,cfg.ftp);
+  const el=$('report');el.hidden=run||rec.length<10;if(el.hidden)return;
+  const key=[rec[0].t,rec.length,usedPlan,cfg.ftp,cfg.maxHR].join();
+  if(key!==report.key){report.key=key;el.innerHTML=reportHtml(rec,usedPlan,cfg.ftp)}
 }
 function reportHtml(rec,usedPlan,ftp){
   const o=analyse(rec,usedPlan),l=loadOf(o.np,o.sec,ftp),f=(v,l)=>`<div><b>${v}</b><span class="lab">${l}</span></div>`,R=(v,u)=>v==null?'–':Math.round(v)+u;
@@ -1242,9 +1286,9 @@ function profile(g,pulse){
   const T=g.reduce((a,x)=>a+x.d,0);if(!T)return'';
   const lo=pulse?70:0,v=x=>pulse?[x.h,x.hb??x.h]:[x.a,x.b],top=Math.max(lo+1,...g.flatMap(v))*1.05,Y=q=>(100-Math.max(0,q-lo)/(top-lo)*100).toFixed(1);
   const col=q=>pulse?ZC[zoneOf(q)]:ZC[[.6,.76,.91,1.06].filter(k=>q/cfg.ftp>=k).length];
-  let t=0,o='';
-  for(const x of g){const[a,b]=v(x),x0=(t/T*1000).toFixed(1);t+=x.d;const x1=(t/T*1000).toFixed(1);o+=`<polygon points="${x0},100 ${x0},${Y(a)} ${x1},${Y(b)} ${x1},100" fill="${col((a+b)/2)}" stroke="#12262e" stroke-width="1" vector-effect="non-scaling-stroke"/>`}
-  return`<svg class="prof" viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="Verlauf des Trainings">${o}</svg>`;
+  let t=0;const o={}; // eine Form je Farbe statt je Abschnitt
+  for(const x of g){const[a,b]=v(x),x0=(t/T*1000).toFixed(1);t+=x.d;const x1=(t/T*1000).toFixed(1);const c=col((a+b)/2);o[c]=(o[c]||'')+`M${x0} 100V${Y(a)}L${x1} ${Y(b)}V100Z`}
+  return`<svg class="prof" viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="Verlauf des Trainings">${Object.entries(o).map(([c,d])=>`<path d="${d}" fill="${c}" stroke="#12262e" stroke-width="1" vector-effect="non-scaling-stroke"/>`).join('')}</svg>`;
 }
 function profileText(g,pulse){
   const T=g.reduce((a,x)=>a+x.d,0);if(!T)return'Noch keine Dauer eingetragen.';
@@ -1408,12 +1452,20 @@ $('save').onclick=()=>exportTcx(rec,elapsed,dist);
 
 /* ---------- Fahrten im Browser sichern ---------- */
 const RIDE='fahrt-',rn=x=>x==null?null:Math.round(x);
-const pack=(rec,elapsed,dist)=>({t0:rec[0].t,el:rn(elapsed),di:rn(dist),pl:usedPlan?1:0,ftp:cfg.ftp,n:rideName,wu:warmOn?1:0,op:1,m:cfg.mode,iv:inPlan()?{segs,segI,segT,offset,ivH:cfg.ivH,e0:testE0}:null,r:rec.map(x=>[rn((x.t-rec[0].t)/1000),x.e,rn(x.p),rn(x.c),x.h||null,x.v==null?null:Math.round(x.v*10)/10,rn(x.d),x.w,x.t2||null])});
+const packHead=(rec,elapsed,dist)=>({t0:rec[0].t,el:rn(elapsed),di:rn(dist),pl:usedPlan?1:0,ftp:cfg.ftp,n:rideName,wu:warmOn?1:0,op:1,m:cfg.mode,iv:inPlan()?{segs,segI,segT,offset,ivH:cfg.ivH,e0:testE0}:null});
+const packRow=(x,t0)=>[rn((x.t-t0)/1000),x.e,rn(x.p),rn(x.c),x.h||null,x.v==null?null:Math.round(x.v*10)/10,rn(x.d),x.w,x.t2||null];
+const pack=(rec,elapsed,dist)=>({...packHead(rec,elapsed,dist),r:rec.map(x=>packRow(x,rec[0].t))});
+let rows={of:null,n:0,s:''}; // Messpunkte der laufenden Fahrt als fertiger Text, beim Sichern kommen nur neue dazu
+function packText(head){ // gleicher Text wie JSON.stringify(pack(...))
+  if(rows.of!==rec||rows.n>rec.length)rows={of:rec,n:0,s:''};
+  if(rows.n<rec.length){rows.s+=(rows.s&&',')+rec.slice(rows.n).map(x=>JSON.stringify(packRow(x,rec[0].t))).join();rows.n=rec.length}
+  return JSON.stringify(head).slice(0,-1)+',"r":['+rows.s+']}';
+}
 const unpack=o=>o.r.map(([t,e,p,c,h,v,d,w,t2=null])=>({t:o.t0+t*1000,e,p,c,h,v,d,w,t2}));
 const rideKeys=()=>{try{return Object.keys(localStorage).filter(k=>k.startsWith(RIDE)).sort().reverse()}catch(e){return[]}};
 const readRide=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
 function storeRide(key,o){
-  const text=JSON.stringify(o);
+  const text=typeof o==='string'?o:JSON.stringify(o);
   for(const k of rideKeys().filter(k=>k!==key).slice(29))localStorage.removeItem(k); // 30 Fahrten mit allen Daten, danach bleibt die Zusammenfassung
   for(;;)try{localStorage.setItem(key,text);return true}
     catch(e){const old=rideKeys().filter(k=>k!==key).pop();if(!old)return false;localStorage.removeItem(old)} // Speicher voll: älteste weg
@@ -1421,26 +1473,27 @@ function storeRide(key,o){
 const SUM='verlauf';
 const sums=()=>{try{const v=JSON.parse(localStorage.getItem(SUM));return v&&typeof v==='object'?v:{}}catch(e){return{}}};
 const setSums=v=>{try{localStorage.setItem(SUM,JSON.stringify(v))}catch(e){}};
+const sumRow=(o,p,h,kj)=>({el:o.el,di:o.di,p,h,kj,...(typeof o.n==='string'&&o.n?{n:o.n.slice(0,40)}:{})});
 function addSum(o,v=sums()){
   const mean=i=>{const q=o.r.map(x=>x[i]).filter(x=>x!=null);return q.length?Math.round(q.reduce((a,b)=>a+b,0)/q.length):null};
-  v[o.t0]={el:o.el,di:o.di,p:mean(2),h:mean(4),kj:Math.round(o.r.reduce((a,x)=>a+(x[2]||0),0)/1000)};if(typeof o.n==='string'&&o.n)v[o.t0].n=o.n.slice(0,40);return v;
+  v[o.t0]=sumRow(o,mean(2),mean(4),Math.round(o.r.reduce((a,x)=>a+(x[2]||0),0)/1000));return v;
 }
 let keptN=0;
 function closeRide(k){const o=readRide(k);if(o&&o.op){o.op=0;try{localStorage.setItem(k,JSON.stringify(o))}catch(e){}}}
 function openEnd(){ // letzte Fahrt, falls sie vor höchstens 3 Stunden ohne „Neue Fahrt“ endete
   if(rec.length||run)return null;
-  const k=rideKeys()[0],o=k&&readRide(k);
-  return o&&o.op&&Array.isArray(o.r)&&o.r.length&&now()-(o.t0+o.r[o.r.length-1][0]*1000)<3*3600e3?o:null;
+  const k=rideKeys()[0];
+  if(k!==newest.k){const o=k&&readRide(k);newest={k,o:o&&o.op&&Array.isArray(o.r)&&o.r.length?o:null}}
+  const o=newest.o;return o&&now()-(o.t0+o.r[o.r.length-1][0]*1000)<3*3600e3?o:null;
 }
-let resumeSeen={at:0,o:null};
+let newest={k:0,o:null}; // k:0 heißt: beim nächsten Mal neu lesen
 function resumeUi(){
   if(rec.length||run){$('resume').hidden=true;return}
-  if(now()-resumeSeen.at>5000)resumeSeen={at:now(),o:openEnd()};
-  const o=resumeSeen.o;$('resume').hidden=!o;
+  const o=openEnd();$('resume').hidden=!o;
   if(o)$('resume').textContent=`Fahrt von ${hour(o.t0)} Uhr fortsetzen (${fmt(o.el)})`;
 }
 $('resume').onclick=()=>{
-  const o=openEnd();resumeSeen.at=0;if(!o){ui();return}
+  newest.k=0;const o=openEnd();newest={k:0,o:null};if(!o){ui();return}
   rec=unpack(o);elapsed=Math.max(o.el,rec[rec.length-1].e);dist=o.di;lastSample=rec[rec.length-1].e;keptN=rec.length;saved=true;usedPlan=!!o.pl;
   if(['manual','interval','hr','test','custom'].includes(o.m))cfg.mode=o.m;
   rideName=typeof o.n==='string'?o.n.slice(0,40):'';warmOn=!!o.wu;durDone=elapsed>=cfg.dur*60;
@@ -1451,7 +1504,11 @@ $('resume').onclick=()=>{
 };
 function keep(){
   if(rec.length<30||rec.length===keptN||(trainer&&trainer.kind==='demo'))return;
-  try{const o=pack(rec,elapsed,dist);if(storeRide(RIDE+rec[0].t,o)){setSums(addSum(o));keptN=rec.length;saved=true}}catch(e){}
+  try{
+    const o=packHead(rec,elapsed,dist);if(!storeRide(RIDE+o.t0,packText(o)))return;
+    const s=stats(),v=sums();v[o.t0]=sumRow(o,s.n?Math.round(s.p/s.n):null,s.hn?Math.round(s.h/s.hn):null,Math.round(s.p/1000));setSums(v);
+    keptN=rec.length;saved=true;
+  }catch(e){}
 }
 addEventListener('pagehide',keep);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)keep()});
@@ -1471,26 +1528,27 @@ async function copyLink(o){
    Sucht K und tau, die den Puls 1 und 2 Minuten voraus am besten vorhersagen. Es zählen nur Stellen,
    an denen sich durch einen Leistungswechsel wirklich etwas tun muss, sonst lernt man nur Rauschen. */
 function fitModel(list){ // list: [{p:[],h:[],ok:[]}] im Sekundentakt
-  const lag=(u,tau)=>{const a=Math.exp(-1/tau),o=new Float32Array(u.length);let y=u[0];for(let i=0;i<u.length;i++){y=a*y+(1-a)*u[Math.max(0,i-5)];o[i]=y}return o};
-  const pts=[];
+  const lag=(u,tau)=>{const a=Math.exp(-1/tau),o=new Float64Array(u.length);let y=u[0];for(let i=0;i<u.length;i++){y=a*y+(1-a)*u[Math.max(0,i-5)];o[i]=y}return o};
+  const mean20=u=>{const a=Math.exp(-1/20),o=new Float64Array(u.length);let y=u[0];for(let i=0;i<u.length;i++){y=a*y+(1-a)*u[i];o[i]=y}return o};
+  const jobs=[];let n=0;
   for(const r of list){
-    const x=lag(r.p,40),n=r.p.length,bad=new Int32Array(n+1);for(let i=0;i<n;i++)bad[i+1]=bad[i]+(r.ok[i]?0:1);
-    for(const H of [60,120])for(let i=120;i+H<n;i+=10)if(bad[i+H+1]===bad[i-120]&&Math.abs(x[i+H]-x[i])*.25>=2.5)pts.push([r,i,H]);
+    const x=lag(r.p,40),m=r.p.length,at=[],bad=new Int32Array(m+1);for(let i=0;i<m;i++)bad[i+1]=bad[i]+(r.ok[i]?0:1);
+    for(const H of [60,120])for(let i=120;i+H<m;i+=10)if(bad[i+H+1]===bad[i-120]&&Math.abs(x[i+H]-x[i])*.25>=2.5)at.push(i,i+H);
+    if(at.length){jobs.push({p:r.p,h:r.h,s:mean20(r.h),at});n+=at.length/2}
   }
-  const cost=(K,tau)=>{
-    let s=0;
-    for(const r of list){
-      if(!pts.some(p=>p[0]===r))continue;
-      const x=lag(r.p,tau),d=new Float32Array(x.length),a=Math.exp(-1/20);let y=r.h[0]-K*x[0];
-      for(let i=0;i<x.length;i++){y=a*y+(1-a)*(r.h[i]-K*x[i]);d[i]=y}
-      for(const p of pts)if(p[0]===r){const e=d[p[1]]+K*x[p[1]+p[2]]-r.h[p[1]+p[2]];s+=Math.min(e*e,100)}
-    }
-    return s+120*(Math.log(K/.25)**2/.25+Math.log(tau/40)**2/.35); // hält das Ergebnis bei wenig Daten nahe am Startwert
+  if(n<60)return{n,K:.25,tau:40,own:false};
+  /* Der Fehler je Stelle ist linear in K: A + K·B. Deshalb wird je tau nur einmal gefiltert und K danach günstig durchprobiert. */
+  const errs=tau=>{
+    const A=new Float64Array(n),B=new Float64Array(n);let j=0;
+    for(const{p,h,s,at}of jobs){const x=lag(p,tau),d=mean20(x);for(let i=0;i<at.length;i+=2,j++){A[j]=s[at[i]]-h[at[i+1]];B[j]=x[at[i+1]]-d[at[i]]}}
+    return(K)=>{let q=0;for(let i=0;i<n;i++){const e=A[i]+K*B[i];q+=Math.min(e*e,100)}
+      return q+120*(Math.log(K/.25)**2/.25+Math.log(tau/40)**2/.35)}; // hält das Ergebnis bei wenig Daten nahe am Startwert
   };
-  if(pts.length<60)return{n:pts.length,K:.25,tau:40,own:false};
-  const base=cost(.25,40);let best=[base,.25,40];
-  for(let K=.18;K<=.501;K+=.02)for(const tau of [20,25,30,35,40,50,60,75,90]){const c=cost(K,tau);if(c<best[0])best=[c,K,tau]}
-  return best[0]<.97*base?{n:pts.length,K:Math.round(best[1]*100)/100,tau:best[2],own:true}:{n:pts.length,K:.25,tau:40,own:true};
+  const Ks=[];for(let K=.18;K<=.501;K+=.02)Ks.push(K);
+  const taus=[20,25,30,35,40,50,60,75,90],cost=taus.map(t=>{const f=errs(t);return{base:f(.25),c:Ks.map(f)}}),base=cost[4].base;
+  let best=[base,.25,40];
+  Ks.forEach((K,k)=>taus.forEach((t,j)=>{if(cost[j].c[k]<best[0])best=[cost[j].c[k],K,t]}));
+  return best[0]<.97*base?{n,K:Math.round(best[1]*100)/100,tau:best[2],own:true}:{n,K:.25,tau:40,own:true};
 }
 function fitInput(o){
   const a=unpack(o);if(a.length<600)return null;
@@ -1505,11 +1563,20 @@ function fitInput(o){
 function modelUi(m){
   $('mtext').textContent=`Pulsmodell: ${String(MPC.K).replace('.',',')} Schläge pro Watt, Zeitkonstante ${MPC.tau} s. `+(m&&m.own?'Aus deinen Fahrten gelernt.':'Startwerte. Nach Fahrten mit wechselnder Leistung lernt die App deine eigenen.');
 }
-function learn(){
-  if(run)return;
-  let m=null;
-  try{m=fitModel(rideKeys().slice(0,12).map(readRide).filter(o=>o&&Array.isArray(o.r)&&o.r.length).map(fitInput).filter(Boolean));MPC.K=m.K;MPC.tau=m.tau;model=null}catch(e){}
-  modelUi(m);
+const useModel=m=>{MPC.K=m.K;MPC.tau=m.tau;model=null;modelUi(m)};
+let learning=0;
+async function learn(){ // liest die Fahrten einzeln mit Pausen dazwischen, damit die Oberfläche nie stockt
+  const me=++learning,stop=()=>run||me!==learning;if(run)return;
+  try{
+    const keys=rideKeys().slice(0,12),sig='1:'+keys.map(k=>k+':'+localStorage.getItem(k).length).join();
+    let m=null;try{m=JSON.parse(localStorage.getItem('modell'))}catch(e){}
+    if(m&&m.sig===sig&&m.K>0&&m.tau>0){useModel(m);return} // nichts Neues gefahren, das gelernte Modell gilt weiter
+    const list=[];
+    for(const k of keys){await sleep(0);if(stop())return;const o=readRide(k),x=o&&Array.isArray(o.r)&&o.r.length?fitInput(o):null;if(x)list.push(x)}
+    await sleep(0);if(stop())return;
+    m=fitModel(list);useModel(m);
+    try{localStorage.setItem('modell',JSON.stringify({sig,...m}))}catch(e){}
+  }catch(e){modelUi(null)}
 }
 let learnT=0;
 function learnSoon(){clearTimeout(learnT);learnT=setTimeout(learn,1500)}
@@ -1574,11 +1641,12 @@ function backupUi(show){
   const p=node('p','lab','Die Sicherung enthält auch deine gespeicherten Trainings. Importieren kannst du eine Sicherung dieser App oder TCX-Dateien, zum Beispiel aus Strava oder Garmin.');p.style.marginTop='8px';
   el.append(h,bar,p);
 }
-const day=t=>new Date(t).toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'long',...(new Date(t).getFullYear()===new Date().getFullYear()?{}:{year:'numeric'})});
-const hour=t=>new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+const DF={},df=(k,o)=>DF[k]=DF[k]||new Intl.DateTimeFormat('de-DE',o); // das Anlegen ist teuer, das Formatieren nicht
+const day=t=>{const same=new Date(t).getFullYear()===new Date().getFullYear();return df(same?'d':'y',{weekday:'short',day:'numeric',month:'long',...(same?{}:{year:'numeric'})}).format(t)};
+const hour=t=>df('h',{hour:'2-digit',minute:'2-digit'}).format(t);
 const km=m=>(m/1000).toFixed(1).replace('.',',')+' km';
 const node=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
-let openRide=null;
+const PAGE=50;let openRide=null,listN=PAGE,listY=0;
 function rides(){
   const list=$('list'),detail=$('detail');list.innerHTML=detail.innerHTML='';backupUi(openRide===null);
   const v=sums();let add=false; // ältere Fahrten ohne Zusammenfassung ergänzen
@@ -1594,16 +1662,17 @@ function rides(){
   const f=node('div','facts');f.style.margin='12px 0 16px';
   for(const [x,l] of [[ts.length,ts.length===1?'Fahrt':'Fahrten'],[fmt(tot.el),'Gesamtzeit'],[km(tot.di),'Strecke']]){const q=node('div');q.append(node('b','',x),node('span','lab',l));f.append(q)}
   list.append(f);
-  for(const t of ts){
+  for(const t of ts.slice(0,listN)){
     const x=v[t],b=node('button','ride');
     b.append(node('b','',day(t)),node('span','',fmt(x.el)),node('span','lab',x.n||hour(t)+' Uhr'),node('span','lab',[x.p!=null&&x.p+' W',x.h&&'Puls '+x.h].filter(Boolean).join(', ')));
-    b.onclick=()=>{openRide=t;$('rmsg').textContent='';rides();scrollTo(0,0)};
+    b.onclick=()=>{listY=scrollY;openRide=t;$('rmsg').textContent='';rides();scrollTo(0,0)};
     list.append(b);
   }
+  if(ts.length>listN){const b=node('button','','Ältere Fahrten anzeigen');b.onclick=()=>{listN+=PAGE;rides()};list.append(b)}
 }
 function showRide(t,x){
   const el=$('detail'),k=RIDE+t,o=readRide(k),full=o&&Array.isArray(o.r)&&o.r.length;
-  const back=node('button','','Zurück zur Liste');back.onclick=()=>{openRide=null;$('rmsg').textContent='';rides()};
+  const back=node('button','','Zurück zur Liste');back.onclick=()=>{openRide=null;$('rmsg').textContent='';rides();scrollTo(0,listY)};
   const h=node('div');h.append(node('h2','',day(t)),node('p','lab',[x.n,hour(t)+' Uhr',fmt(x.el),km(x.di),x.kj+' kJ'].filter(Boolean).join(', ')));
   el.append(back,h);
   const bar=node('div','bar'),btn=(l,fn)=>{const b=node('button','',l);b.onclick=()=>fn(b);bar.append(b)};
@@ -1616,7 +1685,7 @@ function showRide(t,x){
   }else el.append(node('p','lab',`Durchschnitt ${x.p??'–'} W, Puls ${x.h||'–'}. Der genaue Verlauf wird nur für die letzten 30 Fahrten aufgehoben.`));
   btn('Löschen',b=>{
     if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Wirklich löschen?';return}
-    localStorage.removeItem(k);const v=sums();delete v[t];setSums(v);if(rec.length&&rec[0].t===t)keptN=rec.length;openRide=null;rides();
+    localStorage.removeItem(k);const v=sums();delete v[t];setSums(v);if(rec.length&&rec[0].t===t)keptN=rec.length;openRide=null;rides();scrollTo(0,listY);
   });
   el.append(bar);
 }
@@ -1626,7 +1695,7 @@ function showTab(n){
   if(n==='rides'){keep();rides()}else ui();
   scrollTo(0,0);
 }
-for(const b of document.querySelectorAll('nav button'))b.onclick=()=>{if(b.dataset.tab==='rides')openRide=null;showTab(b.dataset.tab)};
+for(const b of document.querySelectorAll('nav button'))b.onclick=()=>{if(b.dataset.tab==='rides'){openRide=null;listN=PAGE}showTab(b.dataset.tab)};
 async function importLink(){ // Fahrt aus einem kopierten Link übernehmen
   const m=location.hash.match(/^#fahrt=([\w-]+)$/);if(!m)return;
   try{
@@ -1638,7 +1707,7 @@ async function importLink(){ // Fahrt aus einem kopierten Link übernehmen
   }catch(e){say('Der Link enthält keine lesbare Fahrt. Bitte noch einmal vollständig kopieren.',true)}
 }
 addEventListener('beforeunload',e=>{if(!saved)e.preventDefault()});
-addEventListener('resize',()=>tab==='rides'?openRide!==null&&rides():draw());
+addEventListener('resize',()=>tab==='rides'?openRide!==null&&rides():redraw());
 setInterval(()=>{tick();draw()},250);
 ui();
 $('ver').textContent=`Version ${VER}. Geräte merken: ${canRecall()?'von diesem Browser unterstützt':'von diesem Browser nicht unterstützt'}.`;
@@ -1649,7 +1718,7 @@ try{ // angefangenes Training nach einem Neuladen weiter bearbeiten
   if(e&&Array.isArray(e.bl)&&e.bl.length&&e.bl.every(b=>b&&Array.isArray(b.s)&&b.s.length)){ed={orig:typeof e.orig==='string'?e.orig:null,n:String(e.n||''),pulse:!!e.pulse,bl:e.bl};edShow()}
 }catch(e){ed=null;document.body.classList.remove('edit');$('editor').hidden=true;try{localStorage.removeItem('entwurf')}catch(_){}}
 importLink();
-(location.protocol==='https:'?fetch(location.pathname,{cache:'no-store'}).then(r=>r.text()).then(t=>{ // alte Kopie im Zwischenspeicher erkennen
+(location.protocol==='https:'?limit(fetch(location.pathname,{cache:'no-store'}).then(r=>r.text()),4000).then(t=>{ // alte Kopie im Zwischenspeicher erkennen
   const n=+(t.match(/const VER=(\d+)/)||[])[1];
   if(n>VER&&!trainer&&!rec.length&&!location.search.includes('v='+n)&&!location.hash){location.replace(location.pathname+'?v='+n);return true}
 }).catch(()=>{}):Promise.resolve()).then(moving=>{if(!moving)recall()});
