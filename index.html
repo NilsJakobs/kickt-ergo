@@ -166,7 +166,9 @@ body.byhr #needle::after{background:var(--text)}
 .vals b{display:block;font-size:37px;line-height:1.1}
 .vals b.long{font-size:31px;line-height:41px}
 .vals .p b{color:var(--ist)}
-body.byhr .vals .h,body:not(.byhr) .vals .p,body.byhr #zone{display:none}
+body.byhr #zone{display:none}
+.vals.tight b{font-size:31px;line-height:41px}
+.vals.tight b.long{font-size:26px}
 #zone{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin-top:8px;position:relative;padding:3px 0}
 #zone i{height:5px;border-radius:3px;opacity:.36}
 #zone i.at{opacity:1}
@@ -184,6 +186,19 @@ canvas{width:100%;height:150px;display:block}
 .zone i{display:block;height:10px;border-radius:5px;background:#17303a;overflow:hidden}
 .zone i u{display:block;height:100%;border-radius:5px;min-width:4px}
 .zone>:last-child{text-align:right;font-size:15px}
+
+/* Anzeige anpassen */
+#lookbtn{justify-self:center;margin:-6px 0}
+#look{display:grid;gap:12px}
+#look h3{font-size:15px;font-weight:600;color:var(--dim)}
+.pickrow{display:grid;grid-template-columns:minmax(0,1fr) auto 44px 44px;align-items:center;min-height:52px}
+body[data-tab=live] main{overflow-anchor:none}
+.pickrow button{min-width:44px}
+.pickrow button{background:none;padding:0;min-height:48px;font-size:19px;color:var(--dim)}
+.pickrow button:active{color:var(--text)}
+.pickrow .big3{background:var(--key);color:var(--text);font-size:14px;padding:0 12px;min-height:44px;margin-right:4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:-4px}
+.chips button{min-height:46px;padding:6px 14px;font-size:15px}
 
 /* Fahrten */
 #rides{display:grid;gap:16px}
@@ -226,7 +241,7 @@ canvas{width:100%;height:150px;display:block}
 #edmsg:empty{display:none}
 #eddel{justify-self:start;margin-left:-6px}
 
-@media(max-width:359px){.presets{grid-template-columns:repeat(3,1fr)}.dev{grid-template-columns:minmax(0,1fr)}.dev svg{display:none}.row{grid-template-columns:minmax(0,1fr) 70px 74px}.tabs button{font-size:14px}.vals b{font-size:32px}.vals b.long{font-size:26px}.vals div{min-width:60px}.vals .lab{font-size:13px}}
+@media(max-width:359px){.presets{grid-template-columns:repeat(3,1fr)}.dev{grid-template-columns:minmax(0,1fr)}.dev svg{display:none}.row{grid-template-columns:minmax(0,1fr) 70px 74px}.tabs button{font-size:14px}.vals b{font-size:32px}.vals b.long{font-size:26px}.vals div{min-width:60px}.vals .lab{font-size:13px}.vals.snug{gap:6px}.vals.snug div{min-width:0}.vals.snug b{font-size:23px;line-height:36px}.vals.snug b.long{font-size:20px}.facts{gap:12px 6px}.facts .lab{font-size:12px;letter-spacing:-.02em}}
 @media(max-height:620px) and (orientation:portrait){#tgt{font-size:clamp(60px,18vw,110px)}#course{height:34px}#tape{height:82px;margin-top:6px}.vals{margin-top:10px}.steps button{min-height:52px}}
 @media(min-width:600px) and (min-height:521px){#planlist>button{flex-basis:190px}#hprof{height:120px}.vals{justify-content:space-around}.vals b{font-size:52px}.vals b.long{font-size:44px;line-height:57px}#course{height:60px}}
 @media(orientation:landscape) and (max-height:520px){
@@ -244,6 +259,10 @@ canvas{width:100%;height:150px;display:block}
   .dial{grid-column:1;grid-row:1/span 3;align-self:center}
   #seg,#hud .vals,#zone{grid-column:2}
   #hud .vals{margin-top:4px;align-self:center}
+  #hud .vals.snug{gap:6px}
+  #hud .vals.snug div{min-width:0}
+  #hud .vals.snug b{font-size:26px}
+  #hud .vals.snug b.long{font-size:22px}
   #seg[hidden]~.vals{grid-row:1/span 2}
   #tgt{font-size:72px}
   body.byhr #tgt{font-size:56px}
@@ -355,12 +374,7 @@ canvas{width:100%;height:150px;display:block}
       <span class="lab" id="tunit"></span>
       <div id="tape"><div id="strip"></div><div id="bug"></div><output id="needle" class="num" aria-label="gerade">–</output></div>
     </div>
-    <div class="vals">
-      <div class="p"><b id="vp" class="num">–</b><span class="lab">Watt</span></div>
-      <div><b id="vc" class="num">–</b><span class="lab">U/min</span></div>
-      <div class="h"><b id="vh" class="num">–</b><span class="lab" id="vz">Puls</span></div>
-      <div><b id="vt" class="num">0:00</b><span class="lab">Zeit</span></div>
-    </div>
+    <div class="vals" id="top"></div>
     <div id="zone" role="img" aria-label="Pulszone"><i></i><i></i><i></i><i></i><i></i><b hidden></b></div>
   </section>
   <div class="steps live" id="steps">
@@ -369,20 +383,10 @@ canvas{width:100%;height:150px;display:block}
     <button type="button" class="num" data-d="5" aria-label="5 Watt mehr">+5</button>
     <button type="button" class="num" data-d="25" aria-label="25 Watt mehr">+25</button>
   </div>
-  <div class="glass live"><canvas id="cv" role="img" aria-label="Verlauf von Leistung und Puls"></canvas></div>
-  <section class="glass live" id="stats">
-    <div class="facts">
-      <div><b id="va">–</b><span class="lab">Schnitt Watt</span></div>
-      <div><b id="vn">–</b><span class="lab">NP Watt</span></div>
-      <div><b id="vm">–</b><span class="lab">Max Watt</span></div>
-      <div><b id="vk">–</b><span class="lab">Kalorien</span></div>
-      <div><b id="vs">–</b><span class="lab">TSS</span></div>
-      <div><b id="vi">–</b><span class="lab">IF</span></div>
-      <div><b id="vb">–</b><span class="lab">Schnitt Puls</span></div>
-      <div><b id="vx">–</b><span class="lab">Max Puls</span></div>
-      <div><b id="vd">–</b><span class="lab">Kilometer</span></div>
-    </div>
-  </section>
+  <section class="glass live" id="stats"><div class="facts" id="more"></div></section>
+  <div class="glass live" id="chart"><canvas id="cv" role="img" aria-label="Verlauf der Messwerte"></canvas></div>
+  <button id="lookbtn" class="quiet live" type="button">Anzeige anpassen</button>
+  <section id="look" class="live" hidden></section>
   <section id="report" class="live" hidden></section>
   <button id="save" class="live idle" type="button" hidden>TCX speichern</button>
 
@@ -423,7 +427,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=19;
+const VER=20;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -487,7 +491,7 @@ const limit=(p,ms)=>{let t;return Promise.race([p,new Promise((_,no)=>t=setTimeo
 const fmt=s=>{s=Math.max(0,Math.round(s));const h=s/3600|0,m=(s%3600)/60|0,x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
 
 /* ---------- Einstellungen ---------- */
-const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,blocks:[]};
+const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,blocks:[],fields:null,charts:null};
 let cfg={...DEF};
 try{cfg={...DEF,...JSON.parse(localStorage.getItem('kickr-ergo')||'{}')}}catch(e){}
 const store=()=>{try{localStorage.setItem('kickr-ergo',JSON.stringify(cfg))}catch(e){}};
@@ -1115,18 +1119,25 @@ function tick(){ // läuft per Timer und bei jedem Messwert, damit es auch im Hi
     if(run&&s>lastSample){lastSample=s;rec.push({t:n,e:s,p:live.p,c:live.c,h:live.h,v:live.v,d:dist,w:target(),t2:hrMode()?goal():null});saved=false;if(s%15===0)keep()}
   }
   if(live.p!=null&&(!hist.length||n-hist[hist.length-1].t>200))hist.push({t:n,p:live.p});
-  while(hist.length&&n-hist[0].t>3000)hist.shift();
+  while(hist.length&&n-hist[0].t>30000)hist.shift();
 }
 const hist=[];
+function watts(sec){ // Mittel der letzten Sekunden
+  if(live.p==null)return null;
+  let q=0,c=0;const e=hist.length?hist[hist.length-1].t:0;
+  for(let i=hist.length-1;i>=0&&e-hist[i].t<=sec*1000;i--){q+=hist[i].p;c++}
+  return Math.round(c?q/c:live.p);
+}
 
 /* ---------- Oberfläche ---------- */
 /* Kennzahlen der laufenden Fahrt: rechnet nur neue Messpunkte dazu statt jedes Mal die ganze Fahrt */
 let tally={of:null,i:0};
 function stats(){
-  if(tally.of!==rec||tally.i>rec.length)tally={of:rec,i:0,n:0,p:0,max:0,hn:0,h:0,hm:0,win:[],w:0,q:0,qn:0};
+  if(tally.of!==rec||tally.i>rec.length)tally={of:rec,i:0,cn:0,c:0,cm:0,n:0,p:0,max:0,hn:0,h:0,hm:0,win:[],w:0,q:0,qn:0};
   const t=tally;
   for(;t.i<rec.length;t.i++){
     const x=rec[t.i];
+    if(x.c>0){t.c+=x.c;t.cn++;t.cm=Math.max(t.cm,x.c)}
     if(x.h){t.h+=x.h;t.hn++;t.hm=Math.max(t.hm,x.h)}
     if(x.p==null)continue;
     t.n++;t.p+=x.p;t.max=Math.max(t.max,x.p);
@@ -1215,26 +1226,100 @@ function draw(){
   if(tab!=='live')return;
   chart();
   if(run)linksUi();
-  const h=hrMode(),w=target(),up=d=>(d>0?'+':'−')+Math.abs(d),ist=live.p==null?null:Math.round(hist.reduce((a,x)=>a+x.p,0)/(hist.length||1));
+  const h=hrMode(),w=target(),up=d=>(d>0?'+':'−')+Math.abs(d),ist=watts(3);
   const soll=h?Math.round(goal()):isPlan()&&!segs.length?clamp((plan()[0]||{a:0}).a):w;
   txt('tgt',soll);txt('tunit',h?`gerade ${low?Math.round(w/2):w} Watt`:'');
   txt('tlab',h?hr.alarm||(low?'Ziel-Puls, Watt gerade halbiert':inPlan()&&offset?`Ziel-Puls, ${up(offset)} zum Plan`:warming()?`Ziel-Puls, steigt bis ${cfg.hrT}`:'Ziel-Puls'):low?'Ziel in Watt, gerade halbiert':isPlan()&&offset?`Ziel in Watt, ${up(offset)} zum Plan`:'Ziel in Watt');
   $('tlab').classList.toggle('warn',low||(h&&!!hr.alarm));
   tapeUi(h,soll,h?live.h||null:ist);
-  txt('vp',ist??'–');txt('vc',live.c==null?'–':Math.round(live.c));txt('vh',live.h||'–');
-  txt('vt',fmt(Math.floor(elapsed)));$('vt').classList.toggle('long',elapsed>=3600);
   if(!$('seg').hidden){
     if(!inPlan()){const q=warming();txt('segname',q?'Einfahren':rideName||'Geplante Dauer');txt('segnext',q?`danach Puls ${cfg.hrT}`:'Restzeit');txt('segleft',fmt(Math.ceil((q?cfg.hrWarm:cfg.dur)*60-elapsed)))}
     else{const n=segs[segI+1];txt('segname',segs[segI].n);txt('segnext',!n?'letzter Abschnitt':testing()&&n.k==='cd'?'':`danach ${h?'Puls '+(n.h+offset):n.a+offset+' W'}`);txt('segleft',fmt(Math.ceil(segs[segI].d-segT)))}
     courseUi();
   }
-  const zi=live.h?zoneOf(live.h):null,zk=zi+'/'+live.h+'/'+cfg.maxHR;txt('vz',zi===null?'Puls':'Puls, '+ZN[zi]);
+  const zi=live.h?zoneOf(live.h):null,zk=zi+'/'+live.h+'/'+cfg.maxHR;
   if(draw.z!==zk){draw.z=zk;const z=$('zone').children;for(let i=0;i<5;i++)z[i].classList.toggle('at',i===zi);z[5].hidden=zi===null;if(zi!==null)z[5].style.left=Math.max(0,Math.min(1,live.h/cfg.maxHR*2-1))*100+'%'} // 50 bis 100 % vom Maximalpuls
-  const s=stats(),l=s.n?loadOf(s.np,s.n,cfg.ftp):null;
-  txt('vd',(dist/1000).toFixed(1).replace('.',','));txt('vb',s.hn?Math.round(s.h/s.hn):'–');txt('vx',s.hm||'–');
-  txt('va',s.n?Math.round(s.p/s.n):'–');txt('vn',s.n&&s.np!==null?Math.round(s.np):'–');txt('vm',s.n?s.max:'–');
-  txt('vi',l?dec(l.f,2):'–');txt('vs',l?Math.round(l.tss):'–');txt('vk',s.n?big(kcal(s.p/1000)):'–');
+  cellsUi(h);
 }
+/* Felder der Live-Ansicht: Gruppe, Beschriftung, Wert. Die ersten drei gewählten stehen groß im Instrument. */
+const FIELD={
+  o:['Leistung','Watt sofort',()=>live.p==null?null:Math.round(live.p)],
+  p:['Leistung','Watt 3 s',()=>watts(3)],
+  w10:['Leistung','Watt 10 s',()=>watts(10)],
+  w30:['Leistung','Watt 30 s',()=>watts(30)],
+  ftp:['Leistung','% der FTP',()=>{const w=watts(3);return w===null||!cfg.ftp?null:Math.round(w/cfg.ftp*100)}],
+  a:['Leistung','Schnitt Watt',s=>s.n?Math.round(s.p/s.n):null],
+  n:['Leistung','NP Watt',s=>s.n&&s.np!==null?Math.round(s.np):null],
+  m:['Leistung','Max Watt',s=>s.n?s.max:null],
+  h:['Puls','Puls',()=>live.h||null],
+  hp:['Puls','% Maximalpuls',()=>live.h?Math.round(live.h/cfg.maxHR*100):null],
+  b:['Puls','Schnitt Puls',s=>s.hn?Math.round(s.h/s.hn):null],
+  x:['Puls','Max Puls',s=>s.hm||null],
+  c:['Trittfrequenz','U/min',()=>live.c==null?null:Math.round(live.c)],
+  ca:['Trittfrequenz','Schnitt U/min',s=>s.cn?Math.round(s.c/s.cn):null],
+  cm:['Trittfrequenz','Max U/min',s=>s.cn?Math.round(s.cm):null],
+  t:['Fahrt','Zeit',()=>fmt(Math.floor(elapsed))],
+  k:['Fahrt','Kalorien',s=>s.n?big(kcal(s.p/1000)):null],
+  s:['Fahrt','TSS',(s,l)=>l?Math.round(l.tss):null],
+  i:['Fahrt','IF',(s,l)=>l?dec(l.f,2):null],
+  d:['Fahrt','Kilometer',()=>dec(dist/1000,1)],
+  v:['Fahrt','km/h',()=>live.v==null||!trainer?null:dec(live.v,1)],
+  u:['Fahrt','Uhrzeit',()=>hour(now())]};
+const STD=['c','h','t','a','n','m','k','s','i','b','x','d'],CHART={p:'Leistung',h:'Puls',c:'Trittfrequenz'};
+const cleanFields=v=>{const a=Array.isArray(v)?[...new Set(v)].filter(k=>typeof k==='string'&&Object.hasOwn(FIELD,k)):[];return a.length?a:[...STD]};
+const cleanCharts=v=>Object.fromEntries(Object.keys(CHART).map(k=>[k,v&&typeof v[k]==='boolean'?v[k]:k!=='c']));
+cfg.fields=cleanFields(cfg.fields);cfg.charts=cleanCharts(cfg.charts);
+const anyChart=()=>Object.values(cfg.charts).some(Boolean);
+let cells=[],cellKey='';
+function cellsUi(byHr){
+  let f=cfg.fields;
+  if(byHr&&f.indexOf('h')>=0&&f.indexOf('h')<3&&!f.slice(0,3).includes('p'))f=f.map(k=>k==='h'?'p':k==='p'?'h':k); // den Puls zeigt dann schon die Skala
+  const key=f.join();
+  if(key!==cellKey){
+    cellKey=key;cells=[];$('top').innerHTML=$('more').innerHTML='';
+    f.forEach((k,i)=>{const e=node('div',['o','p','w10','w30'].includes(k)?'p':''),b=node('b',i<3?'num':''),l=node('span','lab',FIELD[k][1]);b.id='v'+k;e.append(b,l);$(i<3?'top':'more').append(e);cells.push([k,b,l])});
+  }
+  const s=stats(),l=s.n?loadOf(s.np,s.n,cfg.ftp):null;let len=0;
+  cells.forEach(([k,b,lab],i)=>{
+    const v=String(FIELD[k][2](s,l)??'–');txt(b,v);
+    if(k==='h')txt(lab,live.h?'Puls, '+ZN[zoneOf(live.h)]:'Puls');
+    if(i<3){len+=v.length;b.classList.toggle('long',v.length>5)}
+  });
+  $('top').classList.toggle('tight',len>13);$('top').classList.toggle('snug',len>11); // snug wirkt nur auf schmalen Bildschirmen
+}
+/* Anzeige anpassen */
+let looking=false;
+function lookKeep(fn){ // Änderungen darüber sollen die Seite nicht unter dem Finger verschieben
+  const top=()=>$('look').lastElementChild.getBoundingClientRect().bottom,y=top(),fix=()=>{const d=top()-y;if(looking&&d)scrollBy(0,d)};
+  fn();fix();requestAnimationFrame(()=>requestAnimationFrame(fix));
+}
+const lookSave=()=>lookKeep(()=>{store();lookUi();ui();redraw()});
+function lookUi(){
+  const el=$('look');el.hidden=!looking;txt('lookbtn',looking?'Fertig':'Anzeige anpassen');if(!looking)return;
+  el.innerHTML='';const f=cfg.fields;
+  const icon=(t,label,fn,off)=>{const b=node('button','',t);b.type='button';b.setAttribute('aria-label',label);b.disabled=!!off;b.onclick=fn;return b};
+  const group=(title,from,to)=>{
+    if(from>=f.length)return;
+    const g=node('div','group');
+    f.slice(from,to).forEach((k,n)=>{const i=from+n,name=FIELD[k][1],row=node('div','pickrow'),move=d=>()=>{f.splice(i,1);f.splice(i+d,0,k);lookSave()};
+      const big=node('button','big3','Groß');big.type='button';big.setAttribute('aria-label',name+' groß anzeigen');big.onclick=()=>{f.splice(i,1);f.unshift(k);lookSave()};
+      row.append(node('span','',name),i<3?icon('↓',name+' nach unten',move(1),i===f.length-1):big,icon('↑',name+' nach oben',move(-1),i===0),icon('×',name+' entfernen',()=>{f.splice(i,1);lookSave()},f.length===1));g.append(row)});
+    el.append(node('h3','',title),g);
+  };
+  el.append(node('h2','','Felder'));group('Groß im Instrument',0,3);group('Darunter',3);
+  const left=Object.keys(FIELD).filter(k=>!f.includes(k));
+  if(left.length)el.append(node('h2','','Feld hinzufügen'));
+  for(const g of new Set(left.map(k=>FIELD[k][0]))){
+    const c=node('div','chips');for(const k of left.filter(k=>FIELD[k][0]===g)){const b=node('button','','+ '+FIELD[k][1]);b.type='button';b.onclick=()=>{f.push(k);lookSave()};c.append(b)}
+    el.append(node('h3','',g),c);
+  }
+  const g=node('div','group');
+  for(const k in CHART){const l=node('label','check'),i=node('input');i.type='checkbox';i.checked=cfg.charts[k];i.onchange=()=>lookKeep(()=>{cfg.charts[k]=i.checked;store();ui();redraw()});l.append(node('span','',CHART[k]),i);g.append(l)}
+  const std=node('button','quiet','Standard wiederherstellen');std.type='button';std.onclick=()=>{cfg.fields=[...STD];cfg.charts=cleanCharts(null);lookSave()};
+  const done=node('button','','Fertig');done.type='button';done.onclick=()=>{$('lookbtn').onclick();scrollTo(0,0)};
+  el.append(node('h2','','Diagramme'),g,done,std);
+}
+$('lookbtn').onclick=()=>{looking=!looking;lookUi();ui();if(looking)$('look').scrollIntoView({block:'start'})};
 /* Kalorien aus der getretenen Arbeit in kJ. 21 % Wirkungsgrad: so passen sie zu den Werten aus Garmin und Strava. */
 const kcal=kj=>Math.round(kj/4.184/.21),big=n=>String(n).replace(/\B(?=(\d{3})+$)/g,'.');
 const ZC=['#5d7681','#3a91dc','#1bb685','#ea7719','#d32d48'],PF=[0,.6,.76,.91,1.06],ZN=['Erholung','Grundlage','Tempo','Schwelle','Maximal'],ZF=[0,.6,.7,.8,.9];
@@ -1243,11 +1328,11 @@ const zoneOf=h=>{const x=h/cfg.maxHR;let z=0;for(let i=1;i<5;i++)if(x>=ZF[i]-1e-
 function thin(a,n){ // ganze Fahrt auf etwa n gleich lange Zeitabschnitte mitteln, Lücken bleiben Lücken
   if(!a.length)return a;
   const e0=a[0].e,k=(a[a.length-1].e-e0+1)/n;if(k<=1)return a;
-  const o=[],F=['p','h','w','t2'];
+  const o=[],F=['p','h','w','t2','c'];
   for(let i=0;i<a.length;){
-    const b=Math.floor((a[i].e-e0)/k),x={...a[i]},s=[0,0,0,0],c=[0,0,0,0];
-    for(;i<a.length&&Math.floor((a[i].e-e0)/k)===b;i++)for(let f=0;f<4;f++){const v=a[i][F[f]];if(v!=null){s[f]+=v;c[f]++}}
-    for(let f=0;f<4;f++)x[F[f]]=c[f]?s[f]/c[f]:null;
+    const b=Math.floor((a[i].e-e0)/k),x={...a[i]},s=[0,0,0,0,0],c=[0,0,0,0,0];
+    for(;i<a.length&&Math.floor((a[i].e-e0)/k)===b;i++)for(let f=0;f<5;f++){const v=a[i][F[f]];if(v!=null){s[f]+=v;c[f]++}}
+    for(let f=0;f<5;f++)x[F[f]]=c[f]?s[f]/c[f]:null;
     o.push(x);
   }
   return o;
@@ -1255,9 +1340,9 @@ function thin(a,n){ // ganze Fahrt auf etwa n gleich lange Zeitabschnitte mittel
 const missing=a=>a.length?a[a.length-1].e+1-a.length:0; // Sekunden ohne Messwerte
 /* Diagramm: neu nur bei neuen Messpunkten, und erst mit dem nächsten Bild. Ist die App im Hintergrund, entfällt das Zeichnen von selbst. */
 let drawn='',frame=0;
-const chartKey=()=>[run,rec.length,rec.length&&rec[0].t,cfg.maxHR].join();
+const chartKey=()=>[run,rec.length,rec.length&&rec[0].t,cfg.maxHR,...Object.values(cfg.charts)].join();
 function chart(){
-  if(frame||drawn===chartKey())return;
+  if(!anyChart()||frame||drawn===chartKey())return;
   frame=requestAnimationFrame(()=>{
     frame=0;const c=$('cv'),n=rec.length,from=n?rec[n-1].e-600:0;
     if(!c.clientWidth)return;
@@ -1266,12 +1351,13 @@ function chart(){
 }
 const redraw=()=>{cancelAnimationFrame(frame);frame=0;drawn='';tape.w=0;tape.r='';draw()};
 function plot(c,d,run){
-  const beats=d.some(x=>x.h),r=devicePixelRatio||1,W=c.clientWidth,H=beats?304:152;
+  const on=anyChart()?cfg.charts:cleanCharts(null),has=[on.p,on.h&&d.some(x=>x.h),on.c&&d.some(x=>x.c!=null)],r=devicePixelRatio||1,W=c.clientWidth;
+  const rows=d.length<2?0:has.filter(Boolean).length,H=4+150*Math.max(1,rows),at=i=>30+150*has.slice(0,i).filter(Boolean).length; // Oberkante des i-ten Diagramms
   if(!W)return;
   if(c.width!==Math.round(W*r)||c.height!==Math.round(H*r)){c.style.height=H+'px';c.width=Math.round(W*r);c.height=Math.round(H*r)}
-  const g=c.getContext('2d'),F='px system-ui,-apple-system,sans-serif',TXT='#f1f5f2',DIM='#a9bec5',SOLL='#ffbf47',IST='#7ed6ea';
+  const g=c.getContext('2d'),F='px system-ui,-apple-system,sans-serif',TXT='#f1f5f2',DIM='#a9bec5',SOLL='#ffbf47',IST='#7ed6ea',TF='#d9a3e6';
   g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,W,H);
-  if(d.length<2){g.font='14'+F;g.fillStyle=DIM;g.textAlign='center';g.fillText('Leistung und Puls der letzten 10 Minuten',W/2,H/2+4);return}
+  if(!rows){g.font='14'+F;g.fillStyle=DIM;g.textAlign='center';g.fillText(d.length<2?'Verlauf der letzten 10 Minuten':'Noch keine Messwerte dafür',W/2,H/2+4);return}
   const L=32,R=W-6,e0=d[0].e,span=Math.max(d[d.length-1].e-e0,run?60:1),X=i=>L+(d[i].e-e0)/span*(R-L);
   const gap=Math.max(10,span/500*4),cut=i=>i>0&&d[i].e-d[i-1].e>gap;
   const panel=(title,keys,top,bottom,lo,hi,ticks)=>{ // Titel links, Legende rechts, Skala
@@ -1298,14 +1384,22 @@ function plot(c,d,run){
   };
   const now=(v,Y,col)=>{if(!run||v==null)return;g.beginPath();g.arc(X(d.length-1),Y(v),4,0,7);g.fillStyle=col;g.strokeStyle='#0a171d';g.lineWidth=2;g.stroke();g.fill()};
   const last=d[d.length-1];
-  let m=100;for(const x of d)m=Math.max(m,x.p||0,x.w);m=Math.ceil(m/100)*100;
-  const Yp=panel('Leistung in Watt',[['Ziel',SOLL],['getreten',IST]],30,126,0,m,[0,m/2,m]);
-  line('p',Yp,IST,1.75,null,Yp(0));line('w',Yp,SOLL,2);now(last.p,Yp,IST);
-  if(beats){
+  if(has[0]){
+    let m=100;for(const x of d)m=Math.max(m,x.p||0,x.w);m=Math.ceil(m/100)*100;
+    const Yp=panel('Leistung in Watt',[['Ziel',SOLL],['getreten',IST]],at(0),at(0)+96,0,m,[0,m/2,m]);
+    line('p',Yp,IST,1.75,null,Yp(0));line('w',Yp,SOLL,2);now(last.p,Yp,IST);
+  }
+  if(has[2]){ // Skala nach der getretenen Frequenz, Stillstand liegt auf der Grundlinie
+    let a=1e9,b=0;for(const x of d)if(x.c>=40){a=Math.min(a,x.c);b=Math.max(b,x.c)}
+    const lo=b?Math.floor((a-3)/20)*20:40,hi=Math.max(lo+40,Math.ceil((b+3)/20)*20),t=[];for(let v=lo;v<=hi;v+=hi-lo>80?40:20)t.push(v);
+    const Q=panel('Trittfrequenz in U/min',[],at(2),at(2)+96,lo,hi,t),Yc=v=>Q(Math.max(lo,v));
+    line('c',Yc,TF,1.75,null,Q(lo));now(last.c,Yc,TF);
+  }
+  if(has[1]){
     let a=1e9,b=0,want=false;for(const x of d)for(const q of [x.h,x.t2])if(q){a=Math.min(a,q);b=Math.max(b,q);want=want||q===x.t2}
     const lo=Math.floor((a-4)/20)*20,hi=Math.max(lo+40,Math.ceil((b+4)/20)*20);
     const t=[];for(let x=lo;x<=hi;x+=hi-lo>80?40:20)t.push(x);
-    const Yh=panel('Puls, Farbe nach Zone',want?[['Ziel',TXT,[4,4]]]:[],180,276,lo,hi,t);
+    const Yh=panel('Puls, Farbe nach Zone',want?[['Ziel',TXT,[4,4]]]:[],at(1),at(1)+96,lo,hi,t);
     if(want)line('t2',Yh,TXT,1.5,[4,4]);
     g.lineWidth=2.5;g.lineCap=g.lineJoin='round';
     let z=-1;const end=()=>{if(z>=0)g.stroke();z=-1}; // aufeinanderfolgende Punkte derselben Zone in einem Strich
@@ -1348,7 +1442,7 @@ function analyse(a,usedPlan){
   return o;
 }
 function report(){
-  const el=$('report');el.hidden=run||rec.length<10;$('stats').hidden=!el.hidden;if(el.hidden)return;
+  const el=$('report');el.hidden=run||rec.length<10;$('stats').hidden=cfg.fields.length<4||(!el.hidden&&!looking);$('chart').hidden=!anyChart();if(el.hidden)return;
   const key=[rec[0].t,rec.length,usedPlan,cfg.ftp,cfg.maxHR].join();
   if(key!==report.key){report.key=key;el.innerHTML=reportHtml(rec,usedPlan,cfg.ftp,elapsed,dist)}
 }

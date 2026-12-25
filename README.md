@@ -16,3 +16,5 @@ Trainings lassen sich benennen und speichern. Der FTP-Test ist ein Stufentest, d
 Eigene Trainings entstehen im Editor aus Abschnitten, Rampen und Wiederholungen, mit Vorgabe in Watt oder als Puls.
 
 Ziffern: B612 (Copyright 2012 The B612 Project Authors, SIL Open Font License 1.1), als Zeichenauswahl in `index.html` eingebettet. Kalorien: Arbeit in kJ / 4,184 / 0,21.
+
+Die Felder und Diagramme der Live-Ansicht lassen sich unter „Anzeige anpassen“ selbst zusammenstellen.
