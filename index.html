@@ -187,6 +187,11 @@ canvas{width:100%;height:150px;display:block}
 .zone i u{display:block;height:100%;border-radius:5px;min-width:4px}
 .zone>:last-child{text-align:right;font-size:15px}
 
+/* Zeitfenster der Diagramme */
+#win{margin-bottom:14px}
+#win .tabs{grid-auto-flow:row;grid-template-columns:repeat(6,minmax(0,1fr)) minmax(48px,1.35fr);margin:4px -3px 0;padding:0}
+body:not(.riding) #win{display:none}
+
 /* Anzeige anpassen */
 #lookbtn{justify-self:center;margin:-6px 0}
 #look{display:grid;gap:12px}
@@ -396,7 +401,7 @@ body[data-tab=live] main{overflow-anchor:none}
     <button type="button" class="num" data-d="25" aria-label="25 Watt mehr">+25</button>
   </div>
   <section class="glass live" id="stats"><div class="facts" id="more"></div></section>
-  <div class="glass live" id="chart"><canvas id="cv" role="img" aria-label="Verlauf der Messwerte"></canvas></div>
+  <div class="glass live" id="chart"><div id="win"><span class="lab">Zeitfenster in Minuten</span><div class="tabs" id="wins"></div></div><canvas id="cv" role="img" aria-label="Verlauf der Messwerte"></canvas></div>
   <button id="lookbtn" class="quiet live" type="button">Anzeige anpassen</button>
   <section id="look" class="live" hidden></section>
   <section id="report" class="live" hidden></section>
@@ -439,7 +444,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=21;
+const VER=22;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -503,7 +508,7 @@ const limit=(p,ms)=>{let t;return Promise.race([p,new Promise((_,no)=>t=setTimeo
 const fmt=s=>{s=Math.max(0,Math.round(s));const h=s/3600|0,m=(s%3600)/60|0,x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
 
 /* ---------- Einstellungen ---------- */
-const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,blocks:[],fields:null,charts:null};
+const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,blocks:[],fields:null,charts:null,win:10};
 let cfg={...DEF};
 try{cfg={...DEF,...JSON.parse(localStorage.getItem('kickr-ergo')||'{}')}}catch(e){}
 const store=()=>{try{localStorage.setItem('kickr-ergo',JSON.stringify(cfg))}catch(e){}};
@@ -1281,6 +1286,9 @@ const STD=['c','h','t','a','n','m','k','s','i','b','x','d'],CHART={p:'Leistung',
 const cleanFields=v=>{const a=Array.isArray(v)?[...new Set(v)].filter(k=>typeof k==='string'&&Object.hasOwn(FIELD,k)):[];return a.length?a:[...STD]};
 const cleanCharts=v=>Object.fromEntries(Object.keys(CHART).map(k=>[k,v&&typeof v[k]==='boolean'?v[k]:k!=='c']));
 cfg.fields=cleanFields(cfg.fields);cfg.charts=cleanCharts(cfg.charts);
+const WIN=[2,5,10,20,30,60,0]; // Minuten, 0: ganze Fahrt
+if(!WIN.includes(cfg.win))cfg.win=10;
+const winUi=()=>WIN.forEach((m,i)=>$('wins').children[i].setAttribute('aria-pressed',m===cfg.win));
 const anyChart=()=>Object.values(cfg.charts).some(Boolean);
 let cells=[],cellKey='';
 function cellsUi(byHr){
@@ -1369,9 +1377,9 @@ const kcal=kj=>Math.round(kj/4.184/.21),big=n=>String(n).replace(/\B(?=(\d{3})+$
 const ZC=['#5d7681','#3a91dc','#1bb685','#ea7719','#d32d48'],PF=[0,.6,.76,.91,1.06],ZN=['Erholung','Grundlage','Tempo','Schwelle','Maximal'],ZF=[0,.6,.7,.8,.9];
 ZC.forEach((c,i)=>{$('zone').children[i].style.background=c});
 const zoneOf=h=>{const x=h/cfg.maxHR;let z=0;for(let i=1;i<5;i++)if(x>=ZF[i]-1e-9)z=i;return z};
-function thin(a,n){ // ganze Fahrt auf etwa n gleich lange Zeitabschnitte mitteln, Lücken bleiben Lücken
+function thin(a,n,step){ // auf etwa n gleich lange Zeitabschnitte mitteln, Lücken bleiben Lücken. step: feste Abschnitte in s, damit beim Mitlaufen nichts flimmert
   if(!a.length)return a;
-  const e0=a[0].e,k=(a[a.length-1].e-e0+1)/n;if(k<=1)return a;
+  const e0=step?0:a[0].e,k=step||(a[a.length-1].e-e0+1)/n;if(k<=1)return a;
   const o=[],F=['p','h','w','t2','c'];
   for(let i=0;i<a.length;){
     const b=Math.floor((a[i].e-e0)/k),x={...a[i]},s=[0,0,0,0,0],c=[0,0,0,0,0];
@@ -1379,18 +1387,25 @@ function thin(a,n){ // ganze Fahrt auf etwa n gleich lange Zeitabschnitte mittel
     for(let f=0;f<5;f++)x[F[f]]=c[f]?s[f]/c[f]:null;
     o.push(x);
   }
+  if(step)o[o.length-1].e=a[a.length-1].e;
   return o;
 }
 const missing=a=>a.length?a[a.length-1].e+1-a.length:0; // Sekunden ohne Messwerte
 /* Diagramm: neu nur bei neuen Messpunkten, und erst mit dem nächsten Bild. Ist die App im Hintergrund, entfällt das Zeichnen von selbst. */
 let drawn='',frame=0;
-const chartKey=()=>[run,rec.length,rec.length&&rec[0].t,cfg.maxHR,...Object.values(cfg.charts)].join();
+const chartKey=()=>[run,rec.length,rec.length&&rec[0].t,cfg.maxHR,cfg.win,...Object.values(cfg.charts)].join();
+function lastPart(min){ // die letzten Minuten der laufenden Fahrt, höchstens etwa 600 Punkte
+  const n=rec.length;if(!n)return rec;
+  const end=rec[n-1].e,len=min?min*60:end+1;let i=0;
+  if(min){i=Math.max(0,n-len);while(i<n&&rec[i].e<=end-len)i++}
+  return thin(i?rec.slice(i):rec,600,Math.ceil(len/600));
+}
 function chart(){
   if(!anyChart()||frame||drawn===chartKey())return;
   frame=requestAnimationFrame(()=>{
-    frame=0;const c=$('cv'),n=rec.length,from=n?rec[n-1].e-600:0;
+    frame=0;const c=$('cv');
     if(!c.clientWidth)return;
-    drawn=chartKey();plot(c,run?rec.slice(-600).filter(x=>x.e>from):thin(rec,500),run);
+    drawn=chartKey();plot(c,run?lastPart(cfg.win):thin(rec,500),run);
   });
 }
 const redraw=()=>{cancelAnimationFrame(frame);frame=0;drawn='';tape.w=0;tape.r='';draw()};
@@ -1401,7 +1416,7 @@ function plot(c,d,run){
   if(c.width!==Math.round(W*r)||c.height!==Math.round(H*r)){c.style.height=H+'px';c.width=Math.round(W*r);c.height=Math.round(H*r)}
   const g=c.getContext('2d'),F='px system-ui,-apple-system,sans-serif',TXT='#f1f5f2',DIM='#a9bec5',SOLL='#ffbf47',IST='#7ed6ea',TF='#d9a3e6';
   g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,W,H);
-  if(!rows){g.font='14'+F;g.fillStyle=DIM;g.textAlign='center';g.fillText(d.length<2?'Verlauf der letzten 10 Minuten':'Noch keine Messwerte dafür',W/2,H/2+4);return}
+  if(!rows){g.font='14'+F;g.fillStyle=DIM;g.textAlign='center';g.fillText(d.length<2?'Hier erscheint der Verlauf deiner Fahrt':'Noch keine Messwerte dafür',W/2,H/2+4);return}
   const L=32,R=W-6,e0=d[0].e,span=Math.max(d[d.length-1].e-e0,run?60:1),X=i=>L+(d[i].e-e0)/span*(R-L);
   const gap=Math.max(10,span/500*4),cut=i=>i>0&&d[i].e-d[i-1].e>gap;
   const panel=(title,keys,top,bottom,lo,hi,ticks)=>{ // Titel links, Legende rechts, Skala
@@ -2112,6 +2127,8 @@ async function importLink(){ // Fahrt aus einem kopierten Link übernehmen
 }
 addEventListener('beforeunload',e=>{if(!saved)e.preventDefault()});
 addEventListener('resize',()=>tab==='rides'?openRide!==null&&rides():redraw());
+for(const m of WIN){const b=node('button','',m||'Alles');b.type='button';b.setAttribute('aria-label',m?`Letzte ${m} Minuten`:'Ganze Fahrt');b.onclick=()=>{cfg.win=m;store();winUi();draw()};$('wins').append(b)}
+winUi();
 setInterval(()=>{tick();draw()},250);
 ui();
 $('ver').textContent=`Version ${VER}. Geräte merken: ${canRecall()?'von diesem Browser unterstützt':'von diesem Browser nicht unterstützt'}.`;
