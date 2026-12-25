@@ -14,3 +14,5 @@ Ab Firmware 1.3 muss der Zwift Ride einmal am Tag in der Zwift-App entsperrt wer
 Trainings lassen sich benennen und speichern. Der FTP-Test ist ein Stufentest, die FTP ergibt sich aus 75 % der besten Minute. Beim Training nach Puls steigt der Ziel-Puls in der eingestellten Einfahrzeit langsam an.
 
 Eigene Trainings entstehen im Editor aus Abschnitten, Rampen und Wiederholungen, mit Vorgabe in Watt oder als Puls.
+
+Ziffern: B612 (Copyright 2012 The B612 Project Authors, SIL Open Font License 1.1), als Zeichenauswahl in `index.html` eingebettet. Kalorien: Arbeit in kJ / 4,184 / 0,21.
