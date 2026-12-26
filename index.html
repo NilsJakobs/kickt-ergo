@@ -470,7 +470,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=25;
+const VER=26;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -656,9 +656,9 @@ function parsePower(dv){ // Cycling Power Measurement
   return o;
 }
 let lastP={v:0,t:0};
-function putP(v){ // der Trainer meldet manchmal 1 bis 3 s lang 0 W, obwohl weiter getreten wird
+function putP(v){ // der Trainer meldet manchmal 3 bis 4 s lang 0 W, obwohl weiter getreten wird: letzten Wert halten
   const n=now();
-  if(v<5&&lastP.v>20&&live.c>=50&&n-lastP.t<4000){put('p',lastP.v);return}
+  if(v<5&&lastP.v>20&&live.c>=50&&n-lastP.t<6500){put('p',lastP.v);return}
   lastP={v,t:n};put('p',v);
 }
 function put(k,v){live[k]=v;live['t'+k]=now()}
