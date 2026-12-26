@@ -452,7 +452,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=23;
+const VER=24;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -870,8 +870,15 @@ async function seen(d){ // Chrome verlangt vor dem Verbinden ein Lebenszeichen d
   try{await d.watchAdvertisements({signal:stop.signal})}catch(e){return}
   try{await limit(hit,12000)}finally{stop.abort()}
 }
+let autoGo=false,elsewhere=false; // Fahrt nach dem Verbinden selbst fortsetzen; Fahrt läuft in einem anderen Tab
+const tabs=typeof BroadcastChannel==='function'?new BroadcastChannel('kickr-ergo'):null;
+if(tabs)tabs.addEventListener('message',e=>{if(e.data==='läuft hier eine Fahrt?'&&run&&!gone)tabs.postMessage('ja')});
+const otherTab=()=>tabs?new Promise(ok=>{
+  const hit=e=>{if(e.data==='ja')end(true)},end=v=>{tabs.removeEventListener('message',hit);ok(v)};
+  tabs.addEventListener('message',hit);setTimeout(()=>end(false),600);tabs.postMessage('läuft hier eine Fahrt?');
+}):Promise.resolve(false);
 async function recall(){
-  if(!canRecall()||recalling||run)return;
+  if(!canRecall()||recalling||run||elsewhere)return;
   const need=Object.keys(DEV).filter(k=>known(k)&&!DEV[k][1]());if(!need.length)return;
   recalling=true;recallUi();const missing=[],ok=[];
   try{
@@ -881,7 +888,7 @@ async function recall(){
       if(on())continue;
       if(!d){missing.push(name);continue}
       say(`Suche ${name} …`);
-      try{await seen(d);if(!on())await link(d);ok.push(name)}
+      try{await seen(d);if(!on())await link(d);ok.push(name);if(k==='kickr'&&autoGo&&trainer){autoGo=false;start(true)}}
       catch(e){
         missing.push(name);
         if(k==='kickr'){try{d.gatt.disconnect()}catch(_){}userClosed=true;reconnecting=false;$('conn').disabled=false}
@@ -1095,7 +1102,7 @@ function start(auto){
   run=true;last=now();low=false;lowAt=0;wake();apply();ui();
   if(auto!==true&&tab!=='live')showTab('live');
 }
-function pause(){if(!run)return;run=false;keep();low=false;if(lock)lock.release().catch(()=>{});apply();ui()}
+function pause(){if(!run)return;run=false;keep(true);low=false;if(lock)lock.release().catch(()=>{});apply();ui()}
 const toggle=()=>testing()&&run?endTest():run?pause():start(); // im Test beendet die Taste die Stufen und wechselt zum Ausfahren
 $('go').onclick=()=>trainer?toggle():linkUp();
 function nextSeg(over=0){
@@ -1112,7 +1119,7 @@ $('skip').onclick=()=>{if(segs.length)nextSeg();else if(warming()){warmOn=false;
 $('reset').onclick=()=>{
   if(!saved&&!$('reset').dataset.sure){$('reset').dataset.sure=1;$('reset').textContent='Wirklich verwerfen?';setTimeout(()=>{delete $('reset').dataset.sure;$('reset').textContent='Neue Fahrt'},4000);return}
   delete $('reset').dataset.sure;$('reset').textContent='Neue Fahrt';
-  pause();keep();if(rec.length)closeRide(RIDE+rec[0].t);newest.k=0;learnSoon();if(tab==='live')showTab('drive');keptN=0;elapsed=0;rec=[];lastSample=-1;dist=0;segs=[];segI=0;segT=0;offset=0;saved=true;usedPlan=warmOn=durDone=false;rideName='';hr.w=null;hr.alarm='';store();ui();
+  autoGo=false;pause();keep();if(rec.length)closeRide(RIDE+rec[0].t);newest.k=0;learnSoon();if(tab==='live')showTab('drive');keptN=0;elapsed=0;rec=[];lastSample=-1;dist=0;segs=[];segI=0;segT=0;offset=0;saved=true;usedPlan=warmOn=durDone=false;rideName='';hr.w=null;hr.alarm='';store();ui();
 };
 function tick(){ // läuft per Timer und bei jedem Messwert, damit es auch im Hintergrund weitergeht
   const n=now();
@@ -1873,7 +1880,7 @@ $('save').onclick=()=>exportTcx(rec,elapsed,dist);
 
 /* ---------- Fahrten im Browser sichern ---------- */
 const RIDE='fahrt-',rn=x=>x==null?null:Math.round(x);
-const packHead=(rec,elapsed,dist)=>({t0:rec[0].t,el:rn(elapsed),di:rn(dist),pl:usedPlan?1:0,ftp:cfg.ftp,n:rideName,wu:warmOn?1:0,op:1,m:cfg.mode,iv:inPlan()?{segs,segI,segT,offset,ivH:cfg.ivH,e0:testE0}:null});
+const packHead=(rec,elapsed,dist)=>({t0:rec[0].t,el:rn(elapsed),di:rn(dist),pl:usedPlan?1:0,ftp:cfg.ftp,n:rideName,wu:warmOn?1:0,op:1,go:run?1:0,m:cfg.mode,iv:inPlan()?{segs,segI,segT,offset,ivH:cfg.ivH,e0:testE0}:null});
 const packRow=(x,t0)=>[rn((x.t-t0)/1000),x.e,rn(x.p),rn(x.c),x.h||null,x.v==null?null:Math.round(x.v*10)/10,rn(x.d),x.w,x.t2||null];
 const pack=(rec,elapsed,dist)=>({...packHead(rec,elapsed,dist),r:rec.map(x=>packRow(x,rec[0].t))});
 let rows={of:null,n:0,s:''}; // Messpunkte der laufenden Fahrt als fertiger Text, beim Sichern kommen nur neue dazu
@@ -1902,7 +1909,7 @@ function addSum(o,v=sums()){
 let keptN=0;
 function closeRide(k){const o=readRide(k);if(o&&o.op){o.op=0;try{localStorage.setItem(k,JSON.stringify(o))}catch(e){}}}
 function openEnd(){ // letzte Fahrt, falls sie vor höchstens 3 Stunden ohne „Neue Fahrt“ endete
-  if(rec.length||run)return null;
+  if(rec.length||run||elsewhere)return null;
   const k=rideKeys()[0];
   if(k!==newest.k){const o=k&&readRide(k);newest={k,o:o&&o.op&&Array.isArray(o.r)&&o.r.length?o:null}}
   const o=newest.o;return o&&now()-(o.t0+o.r[o.r.length-1][0]*1000)<3*3600e3?o:null;
@@ -1913,25 +1920,31 @@ function resumeUi(){
   const o=openEnd();$('resume').hidden=!o;
   if(o)$('resume').textContent=`Fahrt von ${hour(o.t0)} Uhr fortsetzen (${fmt(o.el)})`;
 }
-$('resume').onclick=()=>{
-  newest.k=0;const o=openEnd();newest={k:0,o:null};if(!o){ui();return}
+function loadOpen(){ // offene Fahrt laden, sie steht dann auf Pause
+  newest.k=0;const o=openEnd();newest={k:0,o:null};if(!o){ui();return false}
   rec=unpack(o);elapsed=Math.max(o.el,rec[rec.length-1].e);dist=o.di;lastSample=rec[rec.length-1].e;keptN=rec.length;saved=true;usedPlan=!!o.pl;
   if(['manual','interval','hr','test','custom'].includes(o.m))cfg.mode=o.m;
   rideName=typeof o.n==='string'?o.n.slice(0,40):'';warmOn=!!o.wu;durDone=elapsed>=cfg.dur*60;
   if(o.iv&&Array.isArray(o.iv.segs)&&o.iv.segs[o.iv.segI]){({segs,segI,segT,offset}=o.iv);cfg.ivH=!!o.iv.ivH;testE0=o.iv.e0||0;testLow=0}
   else if(isPlan())cfg.mode='manual';
   if(hrMode())hr.w=rec[rec.length-1].w;
+  return true;
+}
+$('resume').onclick=()=>{
+  autoGo=false;if(!loadOpen())return;
   say(trainer?'Fahrt geladen. Mit „Weiter“ geht es an derselben Stelle weiter.':'Fahrt geladen. Verbinde den Kickr, dann geht es im Tab „Live“ mit „Weiter“ los.');ui();showTab(trainer?'live':'drive');
 };
-function keep(){
-  if(rec.length<30||rec.length===keptN||(trainer&&trainer.kind==='demo'))return;
+let gone=false; // Seite wird gerade verlassen: der letzte Stand gilt
+function keep(force){
+  if(gone||rec.length<30||(rec.length===keptN&&force!==true)||(trainer&&trainer.kind==='demo'))return;
   try{
     const o=packHead(rec,elapsed,dist);if(!storeRide(RIDE+o.t0,packText(o)))return;
     const s=stats(),v=sums();v[o.t0]=sumRow(o,s.n?Math.round(s.p/s.n):null,s.hn?Math.round(s.h/s.hn):null,Math.round(s.p/1000));setSums(v);
     keptN=rec.length;saved=true;
   }catch(e){}
 }
-addEventListener('pagehide',keep);
+addEventListener('pagehide',()=>{keep();gone=true});
+addEventListener('pageshow',()=>{gone=false});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)keep()});
 const b64=u=>{let t='';for(let i=0;i<u.length;i+=8192)t+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const through=async(u,S,f)=>new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new S(f))).arrayBuffer());
@@ -2158,10 +2171,30 @@ try{ // angefangenes Training nach einem Neuladen weiter bearbeiten
   if(e&&Array.isArray(e.bl)&&e.bl.length&&e.bl.every(b=>b&&Array.isArray(b.s)&&b.s.length)){ed={orig:typeof e.orig==='string'?e.orig:null,n:String(e.n||''),pulse:!!e.pulse,bl:e.bl};edShow()}
 }catch(e){ed=null;document.body.classList.remove('edit');$('editor').hidden=true;try{localStorage.removeItem('entwurf')}catch(_){}}
 importLink();
-(location.protocol==='https:'?limit(fetch(location.pathname,{cache:'no-store'}).then(r=>r.text()),4000).then(t=>{ // alte Kopie im Zwischenspeicher erkennen
-  const n=+(t.match(/const VER=(\d+)/)||[])[1];
-  if(n>VER&&!trainer&&!rec.length&&!location.search.includes('v='+n)&&!location.hash){location.replace(location.pathname+'?v='+n);return true}
-}).catch(()=>{}):Promise.resolve()).then(moving=>{if(!moving)recall()});
+/* Adresse für das Symbol auf dem Home-Bildschirm: …/#start. Weil sie gleich wieder verschwindet, ist der nächste Aufruf für den Browser
+   nur ein Sprung innerhalb der offenen Seite. So lädt sie nicht neu, und eine laufende Fahrt bleibt unberührt. */
+const asked=location.search;
+function home(){
+  if(location.hash&&location.hash!=='#start')return;
+  if(location.hash||location.search)history.replaceState(null,'',location.pathname);
+}
+addEventListener('hashchange',()=>{if(location.hash==='#start'){home();if(run||elapsed)showTab('live')}else importLink()});
+async function boot(){
+  const o=openEnd();
+  if(o&&o.go&&now()-(o.t0+o.r[o.r.length-1][0]*1000)<5*60e3){ // die Seite wurde mitten in der Fahrt neu geladen
+    if(await otherTab()){elsewhere=true;ui();say('Deine Fahrt läuft schon in einem anderen Tab. Schließ diesen Tab und wechsle dorthin.',true);return}
+    if(loadOpen()){
+      autoGo=true;ui();showTab('live');say(canRecall()&&known('kickr')?'Deine Fahrt geht gleich weiter …':'Deine Fahrt ist geladen. Verbinde den Kickr, dann geht es mit „Weiter“ los.');
+      await recall();autoGo=false;return;
+    }
+  }
+  if(location.protocol==='https:'){
+    const t=await limit(fetch(location.pathname,{cache:'no-store'}).then(r=>r.text()),4000).catch(()=>''),n=+(t.match(/const VER=(\d+)/)||[])[1]; // alte Kopie im Zwischenspeicher erkennen
+    if(n>VER&&!trainer&&!rec.length&&!asked.includes('v='+n)&&!location.hash){location.replace(location.pathname+'?v='+n);return}
+  }
+  recall();
+}
+home();boot();
 </script>
 </body>
 </html>
