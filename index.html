@@ -68,6 +68,9 @@ nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:4px}
 nav button{background:none;min-height:50px;padding:5px 4px 3px;color:var(--dim);font-size:13px;font-weight:500;line-height:1.3;display:grid;justify-items:center;align-content:center;gap:1px}
 nav button:active{background:none;color:var(--text)}
 nav svg{width:24px;height:24px}
+nav .dot{position:relative}
+nav .dot::after{content:'';position:absolute;left:calc(50% + 11px);top:5px;width:10px;height:10px;border-radius:50%;background:var(--soll)}
+.remind ol{padding-left:22px;display:grid;gap:4px}
 nav [aria-current=page]{color:var(--text);font-weight:650}
 nav [aria-current=page] svg{color:var(--soll)}
 svg.i{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;display:block}
@@ -127,7 +130,7 @@ fieldset{border:0;padding:0;min-width:0;display:grid;gap:12px}
 #savebox{display:grid;justify-items:start}
 #savebox .quiet{margin-left:-6px}
 #saverow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;width:100%}
-#testres{display:grid;gap:10px;background:var(--tray);box-shadow:inset 0 0 0 2px var(--soll);border-radius:18px;padding:16px}
+#testres,.remind{display:grid;gap:10px;background:var(--tray);box-shadow:inset 0 0 0 2px var(--soll);border-radius:18px;padding:16px}
 details{background:var(--tray);border-radius:16px;padding:0 14px}
 details+details{margin-top:-6px}
 summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;min-height:56px;cursor:pointer;list-style:none;line-height:1.3}
@@ -194,6 +197,20 @@ canvas{width:100%;height:150px;display:block}
 .zone i{display:block;height:10px;border-radius:5px;background:var(--rail);overflow:hidden}
 .zone i u{display:block;height:100%;border-radius:5px;min-width:4px}
 .zone>:last-child{text-align:right;font-size:15px}
+.laps{width:100%;border-collapse:collapse}
+.laps th,.laps td{padding:8px 0 8px 8px;text-align:right;vertical-align:top;font-weight:400;line-height:1.3;white-space:nowrap}
+.laps th:first-child{text-align:left;padding-left:0;white-space:normal}
+.laps thead th{color:var(--dim);font-size:13px;padding-top:0}
+.laps tbody tr{border-top:1px solid var(--line)}
+.laps tbody th{font-weight:600;font-size:15px}
+.laps b{display:block;font:700 17px/1.25 var(--num);letter-spacing:-.03em}
+.laps small{display:block;font-size:13px;font-weight:400}
+.laps .easy th,.laps .easy b{color:var(--dim);font-weight:400}
+.laps tbody tr:last-child>*{padding-bottom:0}
+.lapbox{margin:10px 0 8px}
+.alllaps{margin:8px 0!important}
+.alllaps .laps{margin:0 0 14px}
+.alllaps .laps thead th{padding-top:12px}
 
 /* Zeitfenster der Diagramme */
 #win{margin-bottom:14px}
@@ -375,6 +392,7 @@ body[data-tab=live] main{overflow-anchor:none}
     <label class="one"><span>Dein Maximalpuls<small>für die Pulszonen</small></span><input type="number" id="maxHR" min="120" max="230" inputmode="numeric"></label>
     <label class="check"><span>Töne<small>Countdown vor jedem Intervallwechsel und Warnton, wenn Puls oder Kickr ausfallen.</small></span><input type="checkbox" id="beep"></label>
     <label class="check"><span>Entlasten bei niedriger Trittfrequenz<small>Unter 45 U/min halbiert sich das Ziel, ab 60 U/min gilt es wieder voll.</small></span><input type="checkbox" id="guard"></label>
+    <label class="check"><span>Automatisch pausieren<small>Hältst du an, stoppen Zeit und Intervall. Trittst du wieder los, geht es weiter.</small></span><input type="checkbox" id="auto"></label>
   </details>
   <details class="setup">
     <summary><span>Tasten am Zwift Ride</span></summary>
@@ -452,7 +470,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=24;
+const VER=25;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -516,7 +534,7 @@ const limit=(p,ms)=>{let t;return Promise.race([p,new Promise((_,no)=>t=setTimeo
 const fmt=s=>{s=Math.max(0,Math.round(s));const h=s/3600|0,m=(s%3600)/60|0,x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
 
 /* ---------- Einstellungen ---------- */
-const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,blocks:[],fields:null,charts:null,win:10,theme:'dark'};
+const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,blocks:[],fields:null,charts:null,win:10,theme:'dark',auto:true};
 let cfg={...DEF};
 try{cfg={...DEF,...JSON.parse(localStorage.getItem('kickr-ergo')||'{}')}}catch(e){}
 const store=()=>{try{localStorage.setItem('kickr-ergo',JSON.stringify(cfg))}catch(e){}};
@@ -872,7 +890,7 @@ async function seen(d){ // Chrome verlangt vor dem Verbinden ein Lebenszeichen d
 }
 let autoGo=false,elsewhere=false; // Fahrt nach dem Verbinden selbst fortsetzen; Fahrt läuft in einem anderen Tab
 const tabs=typeof BroadcastChannel==='function'?new BroadcastChannel('kickr-ergo'):null;
-if(tabs)tabs.addEventListener('message',e=>{if(e.data==='läuft hier eine Fahrt?'&&run&&!gone)tabs.postMessage('ja')});
+if(tabs)tabs.addEventListener('message',e=>{if(e.data==='läuft hier eine Fahrt?'&&(run||armed)&&!gone)tabs.postMessage('ja')});
 const otherTab=()=>tabs?new Promise(ok=>{
   const hit=e=>{if(e.data==='ja')end(true)},end=v=>{tabs.removeEventListener('message',hit);ok(v)};
   tabs.addEventListener('message',hit);setTimeout(()=>end(false),600);tabs.postMessage('läuft hier eine Fahrt?');
@@ -1084,9 +1102,35 @@ function courseOf(c){ // Verlauf zum Zeichnen, auch für gleichmäßige Fahrten.
 const segW=(g,t)=>g.a+(g.b-g.a)*Math.min(1,Math.max(0,t/g.d));
 function target(){if(hrMode())return clamp(hr.w===null?hrClamp(cfg.hrMin):hrClamp(hr.w));return isPlan()&&segs[segI]?clamp(segW(segs[segI],segT)+offset):clamp(cfg.watt)}
 function apply(){if(trainer)setWant(run?(low?Math.max(range.min,Math.round(target()/2)):target()):'free')}
+/* Automatische Pause. Maßgeblich ist die Trittfrequenz: der Kickr meldet auch beim Treten immer wieder 3 bis 4 s lang 0 W.
+   Die Sekunden im Stand fallen aus der Aufzeichnung, Zeit und Intervall gehen auf den Moment des Anhaltens zurück. */
+const STILL=4000,STILL0=8000,ARMED=30*60e3; // ohne Trittfrequenz erst nach 8 s; nach 30 min fährt nichts mehr von selbst los
+let still=null,armed=0,moving=0;
+function disarm(){armed=0;moving=0;if(lock&&!run)lock.release().catch(()=>{})}
+const stands=()=>live.c!=null?live.c<15:live.p!=null&&live.p<10;
+function watchStill(n){ // true: gerade angehalten
+  if(!cfg.auto||testing()||!stands()){still=null;return false} // im Stufentest heißt Aufhören: Test beendet
+  if(!still)still={n,rec:rec.length,elapsed,dist,lastSample,segs,segI,segT,laps:laps.length};
+  if(n-still.n<(live.c!=null?STILL:STILL0)||live.p>=30)return false; // Leistung ohne Trittfrequenz: Sensor hängt
+  const q=still;still=null;
+  rec=rec.slice(0,q.rec);({elapsed,dist,lastSample}=q);
+  if(segs===q.segs){segI=q.segI;segT=q.segT;laps.length=q.laps}
+  armed=n;moving=0;pause(true);beep(523,220);
+  if(tab!=='live')say('Automatisch angehalten. Tritt los, dann geht es weiter.');
+  return true;
+}
+function watchMove(n){
+  if(n-armed>ARMED){disarm();return}
+  if(!trainer||!(live.c!=null?live.c>=30:live.p>=20)){moving=0;return}
+  moving=moving||n;if(n-moving<(live.c!=null?800:2000))return;
+  start(true);if(!run)return;
+  if(cfg.guard&&live.c!=null&&live.c<60){low=true;apply()} // mit halbem Widerstand anrollen
+  beep(784,220);
+}
 let lock=null;
-async function wake(){try{if(run&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}}catch(e){}}
+async function wake(){try{if((run||armed)&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){wake();redraw()}}); // iOS wirft Zeichenflächen im Hintergrund manchmal weg
+let laps=[]; // gefahrene Abschnitte des Plans: [Name, erste Sekunde], der letzte ohne Name heißt: Plan zu Ende
 let usedPlan=false,rideName='',durDone=false;
 const timed=()=>cfg.dur>0&&!durDone&&!usedPlan&&(cfg.mode==='manual'||cfg.mode==='hr'); // geplante Dauer läuft
 const noHR='Für das Training nach Puls bitte zuerst den Pulsgurt verbinden und anlegen.';
@@ -1097,17 +1141,17 @@ function start(auto){
     hrInit(hr.w===null?cfg.hrMin:hr.w);
   }
   if(elapsed===0){warmOn=cfg.mode==='hr'&&cfg.hrWarm>0;durDone=false;const p=activePlan();rideName=cfg.mode==='test'?'FTP-Test':p?p.n:''}
-  if(isPlan()&&elapsed===0){segs=plan();segI=0;segT=0;offset=0;if(!segs.length){say('Bitte mindestens einen Abschnitt mit Minuten eintragen.',true);return}usedPlan=true}
+  if(isPlan()&&elapsed===0){segs=plan();segI=0;segT=0;offset=0;if(!segs.length){say('Bitte mindestens einen Abschnitt mit Minuten eintragen.',true);return}usedPlan=true;laps=[[segs[0].n,0]]}
   if($('msg').className==='err')say('Fahrt läuft.');
-  run=true;last=now();low=false;lowAt=0;wake();apply();ui();
+  run=true;armed=0;moving=0;still=null;last=now();low=false;lowAt=0;wake();apply();ui();
   if(auto!==true&&tab!=='live')showTab('live');
 }
-function pause(){if(!run)return;run=false;keep(true);low=false;if(lock)lock.release().catch(()=>{});apply();ui()}
+function pause(auto){if(!run)return;run=false;if(auto!==true)armed=0;keep(true);low=false;if(lock&&!armed)lock.release().catch(()=>{});apply();ui()}
 const toggle=()=>testing()&&run?endTest():run?pause():start(); // im Test beendet die Taste die Stufen und wechselt zum Ausfahren
 $('go').onclick=()=>trainer?toggle():linkUp();
 function nextSeg(over=0){
   const was=segs[segI].k;
-  segI++;segT=over;
+  segI++;segT=over;laps.push([segs[segI]?segs[segI].n:'',lastSample+1]);
   if(cfg.mode==='test'&&segs[segI]){
     if(was==='wu'){testE0=Math.floor(elapsed);testLow=0}
     if(was==='st'&&segs[segI].k==='cd')judge();
@@ -1119,12 +1163,13 @@ $('skip').onclick=()=>{if(segs.length)nextSeg();else if(warming()){warmOn=false;
 $('reset').onclick=()=>{
   if(!saved&&!$('reset').dataset.sure){$('reset').dataset.sure=1;$('reset').textContent='Wirklich verwerfen?';setTimeout(()=>{delete $('reset').dataset.sure;$('reset').textContent='Neue Fahrt'},4000);return}
   delete $('reset').dataset.sure;$('reset').textContent='Neue Fahrt';
-  autoGo=false;pause();keep();if(rec.length)closeRide(RIDE+rec[0].t);newest.k=0;learnSoon();if(tab==='live')showTab('drive');keptN=0;elapsed=0;rec=[];lastSample=-1;dist=0;segs=[];segI=0;segT=0;offset=0;saved=true;usedPlan=warmOn=durDone=false;rideName='';hr.w=null;hr.alarm='';store();ui();
+  autoGo=false;disarm();pause();keep();if(rec.length)closeRide(RIDE+rec[0].t);newest.k=0;learnSoon();if(tab==='live')showTab('drive');keptN=0;elapsed=0;laps=[];rec=[];lastSample=-1;dist=0;segs=[];segI=0;segT=0;offset=0;saved=true;usedPlan=warmOn=durDone=false;rideName='';hr.w=null;hr.alarm='';store();ui();dotUi();
 };
 function tick(){ // läuft per Timer und bei jedem Messwert, damit es auch im Hintergrund weitergeht
   const n=now();
   for(const k of ['p','c','h'])if(live[k]!=null&&n-live['t'+k]>5000)live[k]=null;
-  if(run){
+  if(armed&&!run)watchMove(n);
+  if(run&&!watchStill(n)){
     const dt=(n-last)/1000;last=n;elapsed+=dt;dist+=(live.v||0)/3.6*dt;
     if(inPlan()){
       const g=segs[segI],left=g.d-segT;segT+=dt;
@@ -1253,6 +1298,7 @@ function tapeUi(h,soll,ist){
   txt('needle',ist??'–');
 }
 const navLive=document.querySelector('nav [data-tab=live] span');
+const WAIT='Pause, tritt los zum Weiterfahren';
 function draw(){
   txt(navLive,run&&tab!=='live'?`Live ${fmt(Math.floor(elapsed))}`:'Live');
   if(tab!=='live')return;
@@ -1261,7 +1307,7 @@ function draw(){
   const h=hrMode(),w=target(),up=d=>(d>0?'+':'−')+Math.abs(d),ist=watts(3);
   const soll=h?Math.round(goal()):isPlan()&&!segs.length?clamp((plan()[0]||{a:0}).a):w;
   txt('tgt',soll);txt('tunit',h?`gerade ${low?Math.round(w/2):w} Watt`:'');
-  txt('tlab',h?hr.alarm||(low?'Ziel-Puls, Watt gerade halbiert':inPlan()&&offset?`Ziel-Puls, ${up(offset)} zum Plan`:warming()?`Ziel-Puls, steigt bis ${cfg.hrT}`:'Ziel-Puls'):low?'Ziel in Watt, gerade halbiert':isPlan()&&offset?`Ziel in Watt, ${up(offset)} zum Plan`:'Ziel in Watt');
+  txt('tlab',h?hr.alarm||(armed?WAIT:low?'Ziel-Puls, Watt gerade halbiert':inPlan()&&offset?`Ziel-Puls, ${up(offset)} zum Plan`:warming()?`Ziel-Puls, steigt bis ${cfg.hrT}`:'Ziel-Puls'):armed?WAIT:low?'Ziel in Watt, gerade halbiert':isPlan()&&offset?`Ziel in Watt, ${up(offset)} zum Plan`:'Ziel in Watt');
   $('tlab').classList.toggle('warn',low||(h&&!!hr.alarm));
   tapeUi(h,soll,h?live.h||null:ist);
   if(!$('seg').hidden){
@@ -1515,17 +1561,47 @@ function analyse(a,usedPlan){
   }
   return o;
 }
+const cleanLaps=v=>Array.isArray(v)?v.filter(x=>Array.isArray(x)&&typeof x[0]==='string'&&Number.isFinite(x[1])).slice(0,900).map(x=>[x[0].slice(0,40),x[1]]):[];
+const esc=t=>t.replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+function lapRows(a,laps,el){
+  const out=[];
+  laps.forEach(([n,e0],i)=>{
+    const e1=i+1<laps.length?laps[i+1][1]:Math.max(el,a[a.length-1].e+1),q=a.filter(x=>x.e>=e0&&x.e<e1);if(q.length<3)return;
+    const mean=(k,ok)=>{let s=0,m=0;for(const x of q)if(ok(x[k])){s+=x[k];m++}return m?s/m:null},is=v=>v!=null;
+    const hs=q.map(x=>x.h||0),t2=mean('t2',is);
+    out.push({n:n.replace(/ von \d+$/,'')||'Frei gefahren',s:e1-e0,p:mean('p',is),c:mean('c',v=>v>0),h:mean('h',v=>v>0),hm:Math.max(...hs),puls:t2!=null,z:t2??mean('w',is),plan:!!n});
+  });
+  const P=out.filter(x=>x.plan&&x.z!=null),mx=Math.max(...P.map(x=>x.z)),mn=Math.min(...P.map(x=>x.z));
+  let hard=mx>mn*1.05?P.filter(x=>x.z>(mx+mn)/2):[];const D=Math.max(0,...hard.map(x=>x.s));
+  const whole=hard.filter(x=>x.s>=D/2); // Abgebrochenes nicht vergleichen
+  if(whole.length<2||Math.abs(whole[0].z-whole[whole.length-1].z)>.03*mx)return{rows:out,hard:[]};
+  return{rows:out,hard,first:whole[0],last:whole[whole.length-1]};
+}
+function lapsHtml(a,laps,el){
+  const {rows,hard,first,last}=lapRows(a,laps,el);if(!rows.length||!rows.some(x=>x.plan))return'';
+  const R=v=>v==null?'–':Math.round(v),cell=(v,t)=>`<td><b>${v}</b>${t?`<small>${t}</small>`:''}</td>`,z=x=>x.z==null?'':'Ziel '+R(x.z);
+  const table=l=>`<table class="laps"><thead><tr><th scope="col">Abschnitt</th><th scope="col">Watt</th><th scope="col">Puls</th><th scope="col">U/min</th></tr></thead><tbody>`+l.map(x=>
+    `<tr${hard.length&&!hard.includes(x)?' class="easy"':''}><th scope="row">${esc(x.n)}<small>${fmt(x.s)}</small></th>`+cell(R(x.p),x.puls?'':z(x))+cell(R(x.h),x.puls?z(x):x.hm?'max. '+x.hm:'')+cell(R(x.c))+'</tr>').join('')+'</tbody></table>';
+  let h='<div><h2>Abschnitte im Vergleich</h2>';
+  if(rows.length<=16)h+=`<div class="glass lapbox">${table(rows)}</div>`;
+  else h+=(hard.length?`<div class="glass lapbox">${table(hard)}</div>`:'')+`<details class="alllaps"><summary><span>Alle ${rows.length} Abschnitte</span></summary>${table(rows)}</details>`;
+  if(first){
+    const d=(k,u,l)=>{if(first[k]==null||last[k]==null)return'';const v=Math.round(last[k])-Math.round(first[k]);return`${l}${v>0?'+':v<0?'−':'±'}${Math.abs(v)}${u}`};
+    h+=`<p class="lab">Letzte Belastung gegenüber der ersten: ${[d('p',' W',''),d('h','','Puls '),d('c','','Trittfrequenz ')].filter(Boolean).join(', ')}.</p>`;
+  }
+  return h+'</div>';
+}
 function report(){
   const el=$('report');el.hidden=run||rec.length<10;$('stats').hidden=cfg.fields.length<4||(!el.hidden&&!looking);$('chart').hidden=!anyChart();if(el.hidden)return;
-  const key=[rec[0].t,rec.length,usedPlan,cfg.ftp,cfg.maxHR].join();
-  if(key!==report.key){report.key=key;el.innerHTML=reportHtml(rec,usedPlan,cfg.ftp,elapsed,dist)}
+  const key=[rec[0].t,rec.length,usedPlan,cfg.ftp,cfg.maxHR,laps.length].join();
+  if(key!==report.key){report.key=key;el.innerHTML=reportHtml(rec,usedPlan,cfg.ftp,elapsed,dist,laps)}
 }
-function reportHtml(rec,usedPlan,ftp,el,di){
+function reportHtml(rec,usedPlan,ftp,el,di,laps=[]){
   const o=analyse(rec,usedPlan),l=loadOf(o.np,o.sec,ftp),f=(v,l)=>`<div><b>${v}</b><span class="lab">${l}</span></div>`,U=u=>u?`<small>${u}</small>`:'',R=(v,u)=>v==null?'–':Math.round(v)+U(u);
   let h='<h2>Auswertung</h2><div class="glass facts">'+f(fmt(el),'Dauer')+f(dec(di/1000,1)+U(' km'),'Strecke')+f(big(kcal(o.kj))+U(' kcal'),'Kalorien')
     +f(R(o.avgP,' W'),'Durchschnitt')+f(R(o.np,' W'),'Normalized (NP)')+f(R(o.maxP,' W'),'Maximum')
     +f(l?dec(l.f,2):'–','Intensität (IF)')+f(l?Math.round(l.tss):'–','Belastung (TSS)')+f(R(o.avgC),'Trittfrequenz')
-    +f(R(o.avgH),'Puls im Schnitt')+f(o.maxH||'–','Höchster Puls')+f(o.drift==null?'–':dec(o.drift,1)+U(' %'),'Pulsdrift')+'</div>';
+    +f(R(o.avgH),'Puls im Schnitt')+f(o.maxH||'–','Höchster Puls')+f(o.drift==null?'–':dec(o.drift,1)+U(' %'),'Pulsdrift')+'</div>'+lapsHtml(rec,laps,el);
   const tot=o.zones.reduce((p,q)=>p+q,0),top=Math.max(...o.zones);
   if(tot)h+='<div><h2>Zeit in den Pulszonen</h2><div class="glass zones">'+o.zones.map((z,i)=>{
     const lo=Math.ceil(ZF[i]*cfg.maxHR-1e-9),hi=i<4?Math.ceil(ZF[i+1]*cfg.maxHR-1e-9)-1:null;
@@ -1576,6 +1652,7 @@ $('mpc').checked=cfg.mpc;$('mpc').onchange=()=>{cfg.mpc=$('mpc').checked;hr.x=nu
 for(const b of $('ivkind').children)b.onclick=()=>{cfg.ivH=b.dataset.h==='1';hr.w=null;store();ui()};
 $('ramp').checked=cfg.ramp;$('ramp').onchange=()=>{cfg.ramp=$('ramp').checked;store();ui()};
 $('beep').checked=cfg.beep;$('beep').onchange=()=>{cfg.beep=$('beep').checked;store();beep(784,150)};
+$('auto').checked=cfg.auto;$('auto').onchange=()=>{cfg.auto=$('auto').checked;if(!cfg.auto)disarm();store();draw()};
 $('guard').checked=cfg.guard;$('guard').onchange=()=>{cfg.guard=$('guard').checked;store()};
 
 /* ---------- Gespeicherte Trainings ---------- */
@@ -1880,7 +1957,7 @@ $('save').onclick=()=>exportTcx(rec,elapsed,dist);
 
 /* ---------- Fahrten im Browser sichern ---------- */
 const RIDE='fahrt-',rn=x=>x==null?null:Math.round(x);
-const packHead=(rec,elapsed,dist)=>({t0:rec[0].t,el:rn(elapsed),di:rn(dist),pl:usedPlan?1:0,ftp:cfg.ftp,n:rideName,wu:warmOn?1:0,op:1,go:run?1:0,m:cfg.mode,iv:inPlan()?{segs,segI,segT,offset,ivH:cfg.ivH,e0:testE0}:null});
+const packHead=(rec,elapsed,dist)=>({t0:rec[0].t,el:rn(elapsed),di:rn(dist),pl:usedPlan?1:0,ftp:cfg.ftp,n:rideName,...(laps.length?{lp:laps}:{}),wu:warmOn?1:0,op:1,go:run||armed?1:0,m:cfg.mode,iv:inPlan()?{segs,segI,segT,offset,ivH:cfg.ivH,e0:testE0}:null});
 const packRow=(x,t0)=>[rn((x.t-t0)/1000),x.e,rn(x.p),rn(x.c),x.h||null,x.v==null?null:Math.round(x.v*10)/10,rn(x.d),x.w,x.t2||null];
 const pack=(rec,elapsed,dist)=>({...packHead(rec,elapsed,dist),r:rec.map(x=>packRow(x,rec[0].t))});
 let rows={of:null,n:0,s:''}; // Messpunkte der laufenden Fahrt als fertiger Text, beim Sichern kommen nur neue dazu
@@ -1924,7 +2001,7 @@ function loadOpen(){ // offene Fahrt laden, sie steht dann auf Pause
   newest.k=0;const o=openEnd();newest={k:0,o:null};if(!o){ui();return false}
   rec=unpack(o);elapsed=Math.max(o.el,rec[rec.length-1].e);dist=o.di;lastSample=rec[rec.length-1].e;keptN=rec.length;saved=true;usedPlan=!!o.pl;
   if(['manual','interval','hr','test','custom'].includes(o.m))cfg.mode=o.m;
-  rideName=typeof o.n==='string'?o.n.slice(0,40):'';warmOn=!!o.wu;durDone=elapsed>=cfg.dur*60;
+  rideName=typeof o.n==='string'?o.n.slice(0,40):'';laps=cleanLaps(o.lp);warmOn=!!o.wu;durDone=elapsed>=cfg.dur*60;
   if(o.iv&&Array.isArray(o.iv.segs)&&o.iv.segs[o.iv.segI]){({segs,segI,segT,offset}=o.iv);cfg.ivH=!!o.iv.ivH;testE0=o.iv.e0||0;testLow=0}
   else if(isPlan())cfg.mode='manual';
   if(hrMode())hr.w=rec[rec.length-1].w;
@@ -2033,7 +2110,7 @@ function parseTcx(text){
   if(a.length<30)throw new Error('keine Messwerte gefunden');
   for(let i=1;i<a.length;i++)if(a[i].p!==null&&a[i].p<5&&a[i].c>50&&a[i-1].p>20){let j=i;while(j<a.length&&a[j].p!==null&&a[j].p<5)j++;if(j-i<=6&&j<a.length)for(;i<j;i++)a[i].p=a[i-1].p;else i=j}
   let d=0;for(const p of a)p.d=d=p.d==null?d:p.d;
-  const o=pack(a,a[a.length-1].e+1,d);o.op=0;o.pl=0;o.iv=null;o.m='manual';delete o.ftp;return o;
+  const o=pack(a,a[a.length-1].e+1,d);o.op=0;o.pl=0;o.iv=null;delete o.lp;o.m='manual';delete o.ftp;return o;
 }
 let newPlans=0;
 const took=n=>[n&&`${n} ${n===1?'Fahrt':'Fahrten'}`,newPlans&&`${newPlans} ${newPlans===1?'Training':'Trainings'}`].filter(Boolean).join(' und ');
@@ -2061,18 +2138,49 @@ $('file').onchange=async()=>{
   const t=took(n);$('file').value='';imported(n);if(bad.length)say((t?t+' übernommen. ':'')+'Nicht gelesen: '+bad.join('. '),true);
 };
 const backupText=()=>JSON.stringify({app:'kickr-ergo',version:1,trainings:plans(),verlauf:sums(),fahrten:rideKeys().map(readRide).filter(goodRide)});
+/* Erinnerung an die Sicherung: ab 5 Fahrten, die neuer sind als die letzte Sicherung */
+const REMIND=5,WHERE=IOS&&navigator.bluetooth?'in Bluefy':'in diesem Browser';
+const bk=()=>{try{const v=JSON.parse(localStorage.getItem('gesichert'));return v&&typeof v==='object'?v:{}}catch(e){return{}}};
+const setBk=v=>{try{localStorage.setItem('gesichert',JSON.stringify({...bk(),...v}))}catch(e){}};
+const mine=()=>Object.keys(sums()).map(Number).filter(t=>!(rec.length&&rec[0].t===t)); // ohne die gerade offene Fahrt
+const loose=()=>{const t=bk().t||0;return mine().filter(x=>x>t).length};
+const due=()=>now()<(bk().ruhe||0)?0:(n=>n>=REMIND?n:0)(loose());
+function dotUi(){const n=due(),b=document.querySelector('nav [data-tab=rides]');b.classList.toggle('dot',n>0);n?b.setAttribute('aria-label','Fahrten, Sicherung fällig'):b.removeAttribute('aria-label')}
+function markBk(){setBk({t:Math.max(0,...mine()),am:now(),ruhe:0});dotUi()}
+async function saveAll(){
+  keep();const ok=await exportFile('Kickr_Sicherung.json',backupText(),'application/json','Tippe auf „Alle kopieren“ und folge den Schritten.');
+  if(ok){markBk();setBk({kopie:0});say('Gesichert. Bewahr die Datei außerhalb des Browsers auf, zum Beispiel in iCloud Drive.')}
+  else if(IOS&&navigator.bluetooth&&$('msg').className==='err')setBk({kopie:1}); // Teilen geht hier nicht, dann über Safari
+  if(tab==='rides'&&openRide===null)rides();
+}
+async function copyAll(){
+  try{await navigator.clipboard.writeText(backupText());say('Alle Fahrten kopiert. Öffne diese Seite in Safari, Tab „Fahrten“, und tippe dort auf „Einfügen“.')}
+  catch(e){say('Kopieren nicht möglich: '+why(e),true)}
+}
+function remindUi(){ // Karte über der Liste oder null
+  const n=due();if(!n)return null;
+  const el=node('section','remind'),bar=node('div','bar'),btn=(l,c,fn)=>{const b=node('button',c,l);b.type='button';b.onclick=fn;bar.append(b)};
+  el.append(node('h2','',`${n} Fahrten ohne Sicherung`),node('p','',`Sie liegen nur ${WHERE}. Löschst du ${WHERE==='in Bluefy'?'Bluefy':'den Browser'} oder die gespeicherten Websitedaten, sind sie weg.`));
+  if(bk().kopie){
+    const ol=node('ol');for(const t of ['Hier „Alle kopieren“ tippen.','Diese Seite in Safari öffnen, Tab „Fahrten“, und ganz unten „Einfügen“ tippen.','In Safari „Alle Fahrten sichern“ tippen und die Datei ablegen.'])ol.append(node('li','',t));
+    el.append(node('p','lab','Bluefy gibt keine Dateien weiter, deshalb geht es über Safari:'),ol);
+    btn('Alle kopieren','primary',copyAll);btn('Ist gesichert','',()=>{markBk();rides();say('Vermerkt.')});
+  }else btn('Jetzt sichern','primary',saveAll);
+  btn('Später','',()=>{setBk({ruhe:now()+7*864e5});dotUi();rides();say('Ich erinnere dich in einer Woche wieder.')});
+  el.append(bar);return el;
+}
 function backupUi(show){
   const el=$('backup');el.innerHTML='';if(!show)return;
   const bar=node('div','bar'),btn=(l,fn)=>{const b=node('button','',l);b.onclick=fn;bar.append(b)};
   const h=node('h2','','Sichern und importieren');
   if(rideKeys().length){
-    btn('Alle Fahrten sichern',()=>exportFile('Kickr_Sicherung.json',backupText(),'application/json','Tippe auf „Alle kopieren“ und füge den Text in Safari unter „Einfügen“ ein.'));
-    if(IOS)btn('Alle kopieren',async()=>{try{await navigator.clipboard.writeText(backupText());say('Alle Fahrten kopiert. Öffne diese Seite in Safari, Tab „Fahrten“, und tippe dort auf „Einfügen“.')}catch(e){say('Kopieren nicht möglich: '+why(e),true)}});
+    btn('Alle Fahrten sichern',saveAll);
+    if(IOS)btn('Alle kopieren',copyAll);
   }
   btn('Datei importieren',()=>$('file').click());
   btn('Einfügen',async()=>{let t;try{t=await navigator.clipboard.readText()}catch(e){say('Die Zwischenablage ist gesperrt: '+why(e),true);return}
     try{imported(importText(t))}catch(e){say('In der Zwischenablage liegen keine Fahrten.',true)}});
-  const p=node('p','lab','Die Sicherung enthält auch deine gespeicherten Trainings. Importieren kannst du eine Sicherung dieser App oder TCX-Dateien, zum Beispiel aus Strava oder Garmin.');
+  const last=bk().am,p=node('p','lab',(last?`Zuletzt gesichert: ${day(last)}. `:'')+'Die Sicherung enthält auch deine gespeicherten Trainings. Importieren kannst du eine Sicherung dieser App oder TCX-Dateien, zum Beispiel aus Strava oder Garmin.');
   el.append(h,bar,p);
 }
 const DF={},df=(k,o)=>DF[k]=DF[k]||new Intl.DateTimeFormat('de-DE',o); // das Anlegen ist teuer, das Formatieren nicht
@@ -2082,7 +2190,7 @@ const rideName2=(t,x)=>x.n||'Fahrt um '+hour(t);
 const node=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 const PAGE=50;let openRide=null,listN=PAGE,listY=0;
 function rides(){
-  const list=$('list'),detail=$('detail');list.innerHTML=detail.innerHTML='';backupUi(openRide===null);
+  const list=$('list'),detail=$('detail');list.innerHTML=detail.innerHTML='';backupUi(openRide===null);dotUi();
   const v=sums();let add=false; // ältere Fahrten ohne Zusammenfassung ergänzen
   for(const k of rideKeys())if(!v[k.slice(RIDE.length)]){const o=readRide(k);if(o&&Array.isArray(o.r)&&o.r.length){addSum(o,v);add=true}}
   if(add)setSums(v);
@@ -2092,6 +2200,7 @@ function rides(){
   const ts=Object.keys(v).map(Number).filter(t=>!(run&&rec.length&&rec[0].t===t)).sort((a,b)=>b-a);
   const head=node('div','sect'),tb=node('button','theme');tb.type='button';head.append(node('h2','top','Fahrten'),tb);list.append(head);themeUi();
   if(!ts.length){list.append(node('p','lab','Noch keine Fahrten. Jede Fahrt ab 30 Sekunden erscheint hier von selbst.'));return}
+  const card=remindUi();if(card)list.append(card);
   const tot=ts.reduce((a,t)=>({el:a.el+v[t].el,di:a.di+v[t].di,kj:a.kj+v[t].kj}),{el:0,di:0,kj:0});
   const f=node('div','glass facts');
   for(const [x,l] of [[ts.length,ts.length===1?'Fahrt':'Fahrten'],[dec(tot.el/3600,1),'Stunden'],[big(kcal(tot.kj)),'Kalorien']]){const q=node('div');q.append(node('b','',x),node('span','lab',l));f.append(q)}
@@ -2114,7 +2223,7 @@ function showRide(t,x){
   const bar=node('div','bar'),btn=(l,fn)=>{const b=node('button','',l);b.onclick=()=>fn(b);bar.append(b)};
   if(full){
     const a=unpack(o),c=node('canvas');c.setAttribute('role','img');c.setAttribute('aria-label','Verlauf von Leistung und Puls');
-    const box=node('div','glass'),rep=node('div');rep.style.cssText='display:grid;gap:16px';rep.innerHTML=reportHtml(a,!!o.pl,Number.isFinite(o.ftp)?o.ftp:cfg.ftp,o.el,o.di);
+    const box=node('div','glass'),rep=node('div');rep.style.cssText='display:grid;gap:16px';rep.innerHTML=reportHtml(a,!!o.pl,Number.isFinite(o.ftp)?o.ftp:cfg.ftp,o.el,o.di,cleanLaps(o.lp));
     box.append(c);el.append(box,rep);plot(c,thin(a,500),false);
     btn('TCX sichern',()=>exportTcx(a,o.el,o.di));
     if(/Bluefy/i.test(navigator.userAgent)||(IOS&&navigator.bluetooth))btn('Für Safari kopieren',()=>copyLink(o));
@@ -2194,7 +2303,7 @@ async function boot(){
   }
   recall();
 }
-home();boot();
+home();dotUi();boot();
 </script>
 </body>
 </html>

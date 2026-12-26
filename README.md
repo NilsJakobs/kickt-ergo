@@ -18,3 +18,9 @@ Eigene Trainings entstehen im Editor aus Abschnitten, Rampen und Wiederholungen,
 Ziffern: B612 (Copyright 2012 The B612 Project Authors, SIL Open Font License 1.1), als Zeichenauswahl in `index.html` eingebettet. Kalorien: Arbeit in kJ / 4,184 / 0,21.
 
 Die Felder und Diagramme der Live-Ansicht lassen sich unter „Anzeige anpassen“ selbst zusammenstellen.
+
+Hältst du beim Fahren an, pausiert die Fahrt nach gut 4 Sekunden ohne Trittfrequenz und läuft beim Lostreten weiter. Abschaltbar in den Einstellungen.
+
+Nach Intervallen, eigenen Trainings und dem FTP-Test zeigt die Auswertung jeden Abschnitt mit Watt, Puls und Trittfrequenz.
+
+Die Fahrten liegen nur im Browser. Ab 5 ungesicherten Fahrten erinnert die App im Tab „Fahrten“ an die Sicherung.
