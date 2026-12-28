@@ -460,7 +460,7 @@ body[data-tab=live] main{overflow-anchor:none}
   </details>
   <details class="setup">
     <summary><span>Tasten am Zwift Ride</span></summary>
-    <p>Der Lenker besteht aus zwei Bluetooth-Geräten. Verbinde beide: zweimal auf „Zwift Ride“ tippen und jeweils einen anderen Eintrag wählen. Schläft eine Seite, drück dort kurz eine Taste.</p>
+    <p>Der Lenker besteht aus zwei Bluetooth-Geräten. Die linke Seite leitet die Tasten der rechten weiter, meist reicht also die linke. Reagiert eine Seite nicht: noch einmal auf „Zwift Ride“ tippen und den anderen Eintrag wählen. Schläft eine Seite, drück dort kurz eine Taste.</p>
     <p>Schalttasten und Hebel rechts +5 W, links −5 W. Steuerkreuz hoch und runter ±25 W. A startet und pausiert. Beim Training nach Puls ändern sie den Ziel-Puls um 1 oder 5 Schläge.</p>
   </details>
   <div id="foot" class="setup">
@@ -545,7 +545,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=29;
+const VER=30;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -742,13 +742,53 @@ let src={power:false,crank:false};
 function gotBike(o){if(o.v!=null)live.v=o.v;if(o.p!=null&&!src.power)putP(o.p);if(o.c!=null&&!src.crank)put('c',o.c);tick()}
 function gotPower(o){src.power=true;putP(o.p);if(o.hasCrank)src.crank=true;if(o.c!=null)put('c',o.c);tick()}
 
+/* Messwerte des Kickr abonnieren. Direkt nach dem Verbinden fehlt manchmal noch etwas, deshalb mehrere Versuche. */
+const FEED=[[FTMS,0x2AD2,'Raddaten',dv=>gotBike(parseBike(dv))],[CPS,0x2A63,'Leistung',dv=>gotPower(parsePower(dv))]];
+async function feed(t,again){
+  const g=t.g,has=[];t.dev.zu=t;
+  for(const [s,u,name,fn] of FEED){
+    let c=null;
+    for(let n=0;n<3&&!c;n++){if(n)await sleep(400);try{c=await(await g.getPrimaryService(s)).getCharacteristic(u)}catch(e){}}
+    if(!c)continue;
+    try{
+      if(!c.zu){c.zu=t.dev;c.addEventListener('characteristicvaluechanged',e=>{const k=t.dev.zu;k.got++;try{fn(e.target.value)}catch(x){k.bad=why(x)}})}
+      if(again&&c.stopNotifications)try{await limit(c.stopNotifications(),2000)}catch(e){}
+      await limit(c.startNotifications(),5000);has.push(name);(t.keep=t.keep||[]).push(c);
+    }catch(e){t.bad=why(e)}
+  }
+  t.has=has;
+}
+/* Wächter: verbunden, aber es kommt nichts. Erst neu anmelden, dann neu verbinden, zuletzt Bescheid sagen. */
+let feedTry=0;
+function watchFeed(n){
+  const t=trainer,d=Math.min(1000,n-(watchFeed.n||n));watchFeed.n=n;
+  if(!t||!t.cp||reconnecting||recalling||t.busy)return;
+  if(t.got!==t.seen){
+    t.seen=t.got;t.quiet=0;
+    if(t.got&&feedTry){feedTry=0;t.mute=false;linksUi();say('Der Kickr schickt wieder Messwerte.')}
+    return;
+  }
+  t.quiet=(t.quiet||0)+d;
+  if(t.quiet<7000||(!run&&(t.got||feedTry)))return; // im Stand darf der Kickr schweigen
+  t.quiet=0;const k=feedTry++;if(k>4)return;
+  t.mute=true;linksUi();
+  if(k===4){say(`Der Kickr ist verbunden, schickt aber keine Messwerte (${t.has.length?t.has.join(' und ')+' angemeldet':'nichts zum Anmelden gefunden'}${t.bad?', '+t.bad:''}). Schließ andere Apps, zieh kurz den Netzstecker des Kickr und verbinde neu.`,true);return}
+  if(k%2===0){
+    if(run)say('Vom Kickr kommen keine Messwerte. Ich melde mich neu an …',true);
+    t.busy=true;feed(t,true).catch(()=>{}).then(()=>{t.busy=false});
+  }else{
+    say('Vom Kickr kommen keine Messwerte. Ich verbinde ihn neu …',true);
+    try{device.gatt.disconnect()}catch(e){}
+    setTimeout(()=>{if(trainer===t)onLost()},1500); // falls der Browser das Trennen nicht meldet
+  }
+}
 let step='';
 async function open(dev){
   step='Verbindungsaufbau';
   const g=await dev.gatt.connect();
   step='Dienste lesen';
   crank=null;src={power:false,crank:false};
-  const t={dev,kind:null,cp:null,waiter:null};
+  const t={dev,kind:null,cp:null,waiter:null,g,got:0,has:[]};
   const svc=async u=>{try{return await g.getPrimaryService(u)}catch(e){return null}};
   const chr=async(s,u)=>{try{return s&&await s.getCharacteristic(u)}catch(e){return null}};
   const sub=async(c,fn)=>{c.addEventListener('characteristicvaluechanged',e=>fn(e.target.value));await c.startNotifications()};
@@ -771,8 +811,7 @@ async function open(dev){
   }
   step='Messwerte abonnieren';
   await readFw('kickr',g);
-  const bd=await chr(fs,0x2AD2);if(bd)await sub(bd,dv=>gotBike(parseBike(dv)));
-  const pm=await chr(ps,0x2A63);if(pm)await sub(pm,dv=>gotPower(parsePower(dv)));
+  await feed(t);
   return t;
 }
 let useId=0;
@@ -871,9 +910,35 @@ setInterval(()=>{for(const k of [belt,zr,zr2])if(k.up&&k.dev.gatt.connected===fa
 /* ---------- Bluetooth: Pulsgurt ---------- */
 const belt=keeper(async d=>{
   const c=await(await(await d.gatt.connect()).getPrimaryService(0x180D)).getCharacteristic(0x2A37);
-  c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;put('h',v.getUint8(0)&1?v.getUint16(1,true):v.getUint8(1))});
-  await c.startNotifications();
+  if(!c.zu){c.zu=d;c.addEventListener('characteristicvaluechanged',e=>{
+    const v=e.target.value;if(live.h==null)hrBack();
+    beltGot++;put('h',v.getUint8(0)&1?v.getUint16(1,true):v.getUint8(1));
+  })}
+  belt.c=c;belt.quiet=0;await c.startNotifications();
 },()=>{devUi();linksUi()},'puls');
+let beltGot=0,beltTry=0,hrWish=0; // hrWish: Start gewünscht, es fehlt nur noch der Puls
+const hrAsk=['Der Pulsgurt ist verbunden, sendet aber gerade nichts. Ich melde mich neu an und starte, sobald der Puls da ist.','Für das Training nach Puls bitte zuerst den Pulsgurt verbinden und anlegen.'];
+function hrBack(){ // Puls ist wieder da: Hinweis weg und gewünschten Start nachholen
+  if(hrAsk.includes($('msg').textContent))$('msg').className='gone';
+  if(hrWish&&now()-hrWish<45000)setTimeout(()=>{if(hrWish&&!run&&hrMode()&&live.h!=null){hrWish=0;start()}},300);else hrWish=0;
+}
+function askHr(){
+  const up=belt.up||belt.want;say(hrAsk[up?0:1],true);
+  if(up){beltTry=0;belt.quiet=1e4}
+}
+function watchBelt(n){
+  const d=Math.min(1000,n-(watchBelt.n||n));watchBelt.n=n;
+  if(!belt.up||recalling||belt.wait)return;
+  if(beltGot!==belt.seen){belt.seen=beltGot;belt.quiet=0;beltTry=0;return}
+  belt.quiet=(belt.quiet||0)+d;if(belt.quiet<7000)return;
+  belt.quiet=0;const k=beltTry++,c=belt.c,v=belt.dev;if(k>5)return; // nicht angelegt: irgendwann Ruhe geben
+  if(k%2===0){
+    belt.wait=true;(async()=>{try{if(c.stopNotifications)await limit(c.stopNotifications(),2000)}catch(e){}try{await limit(c.startNotifications(),4000)}catch(e){}belt.wait=false})();
+  }else{
+    try{v.gatt.disconnect()}catch(e){}
+    setTimeout(()=>{if(belt.up&&belt.dev===v&&v.gatt.connected!==true)belt.lost()},1500);
+  }
+}
 $('hrconn').onclick=async()=>{
   if(belt.want){if(!belt.up||unlink($('hrconn')))belt.stop();return}
   if(noBT())return;
@@ -926,14 +991,14 @@ function zrHalf(kind){
   const data=dv=>{
     const on=zrParse(dv,h.held);if(!on)return;
     if(on.side&&on.side!==h.side&&h.side!=='links'){ // links meldet vier Hebelkanäle und eigene Tasten, rechts nur zwei Kanäle
-      h.side=on.side;devUi();linksUi();
+      h.side=on.side;remember(kind,k.dev,h.side);devUi();linksUi();
       if(h.side==='rechts'&&!recalling&&!ZRS.some(k=>k.half!==h&&k.want))say('Nur die rechte Lenkerseite ist verbunden. Drück links eine Taste, tippe unter „Training“ auf „Zwift Ride“ und wähle den zweiten Eintrag.',true);
     }
     const fresh=[...on].filter(k=>!h.held.has(k));h.held=on;
     for(const k of fresh)zrFire(k,h);
   };
   const k=keeper(async d=>{
-    h.held=new Set();h.side='';
+    h.held=new Set();const o=known(kind);h.side=o&&o.id===d.id&&o.side||'';
     const g=await d.gatt.connect();let s=null;
     for(let n=0;n<2&&!s;n++){ // direkt nach dem Verbinden fehlt der Dienst manchmal kurz
       if(n)await sleep(800);
@@ -952,7 +1017,7 @@ function zrHalf(kind){
 const zr=zrHalf('ride'),zr2=zrHalf('ride2'),ZRS=[zr,zr2];
 const zrText=()=>{ // Zustand für Kachel und Live-Zeile
   const up=ZRS.filter(k=>k.up);
-  return!up.length?'':up.length===2?'beide Seiten':up[0].half.side==='links'?'über links':up[0].half.side?'nur '+up[0].half.side:'eine Seite';
+  return!up.length?'':up.length===2?'beide Seiten':up[0].half.side==='links'?'verbunden':up[0].half.side?'nur '+up[0].half.side:'eine Seite';
 };
 $('zrconn').onclick=async()=>{
   const b=$('zrconn'),free=ZRS.find(k=>!k.want),got=ZRS.find(k=>k.want);
@@ -962,7 +1027,7 @@ $('zrconn').onclick=async()=>{
     const d=await pick('ride',ZR,'Zwift',[{services:[ZR]},{namePrefix:'Zwift'}],[ZR,ZR_OLD,INFO]);
     if(got&&(d===got.dev||d.id===got.dev.id)){say('Diese Lenkerseite ist schon verbunden. Drück auf der anderen Seite eine Taste und wähle den zweiten Eintrag.');unlink(b);return}
     await free.link(d);
-    say(got?'Beide Lenkerseiten verbunden. Rechts schalten: +5 W, links: −5 W.':'Eine Lenkerseite verbunden. Tippe noch einmal auf „Zwift Ride“ und wähle den zweiten Eintrag, dann laufen beide Seiten sicher.');
+    say(got?'Beide Lenkerseiten verbunden. Rechts schalten: +5 W, links: −5 W.':'Lenker verbunden. Drück links und rechts eine Taste. Reagiert eine Seite nicht, tippe noch einmal auf „Zwift Ride“ und wähle den zweiten Eintrag.');
   }catch(e){
     if(!cancelled(e))say('Zwift Ride: '+why(e),true);else if(IOS)say(why(e));
     if(got&&cancelled(e))unlink(b); // nichts ausgewählt: jetzt lässt sich trennen
@@ -972,7 +1037,7 @@ $('zrconn').onclick=async()=>{
 /* ---------- Gemerkte Geräte wiederfinden, soweit der Browser das kann ---------- */
 const DEV={kickr:['Kickr',()=>!!trainer,linkTrainer],puls:['Pulsgurt',()=>belt.want,d=>belt.link(d)],ride:['Zwift Ride',()=>zr.want,d=>zr.link(d)],ride2:['Zwift Ride, zweite Seite',()=>zr2.want,d=>zr2.link(d)]};
 const known=k=>{try{return JSON.parse(localStorage.getItem('geraet-'+k))}catch(e){return null}};
-function remember(k,d){try{localStorage.setItem('geraet-'+k,JSON.stringify({id:d.id,name:d.name||''}))}catch(e){}}
+function remember(k,d,side){const o=known(k);if(!side&&o&&o.id===d.id)side=o.side;try{localStorage.setItem('geraet-'+k,JSON.stringify({id:d.id,name:d.name||'',...(side?{side}:{})}))}catch(e){}}
 const canRecall=()=>!!(navigator.bluetooth&&typeof navigator.bluetooth.getDevices==='function');
 let recalling=false;
 function recallUi(){
@@ -1005,14 +1070,15 @@ async function recall(){
   if(!canRecall()||recalling||run||elsewhere)return;
   const need=Object.keys(DEV).filter(k=>known(k)&&!DEV[k][1]());if(!need.length)return;
   if(known('ride')&&!known('ride2')&&!zr2.want)need.push('ride2'); // früher schon einmal erlaubte zweite Seite
+  const lef=k=>(known(k)||{}).side==='links';if(lef('ride2')&&need.includes('ride')){need.splice(need.indexOf('ride2'),1);need.splice(need.indexOf('ride'),0,'ride2')} // links zuerst
   recalling=true;recallUi();const missing=[],ok=[];
   try{
     const list=await limit(navigator.bluetooth.getDevices(),5000);
     for(const k of need){
-      const [name,on,link]=DEV[k],m=known(k)||{},half=k==='ride'?known('ride2'):k==='ride2'?known('ride'):null;
+      const [name,on,link]=DEV[k],m=known(k)||{},half=k==='ride'?known('ride2')||undefined:k==='ride2'?known('ride')||undefined:null;
       const free=x=>!half||(x.id!==half.id&&!ZRS.some(z=>z.want&&z.dev===x)); // beide Lenkerseiten heißen gleich
       const d=list.find(x=>x.id===m.id&&free(x))||list.find(x=>(m.name||(half&&half.name))&&x.name===(m.name||half.name)&&free(x));
-      if(on())continue;
+      if(on()||(half!==null&&ZRS.some(z=>z.up&&z.half.side==='links')))continue; // links leitet rechts weiter, das spart eine Verbindung
       if(!d){if(m.id)missing.push(name);continue}
       say(`Suche ${name} …`);
       try{await seen(d);if(!on())await link(d);ok.push(name);if(k==='kickr'&&autoGo&&trainer){autoGo=false;start(true)}}
@@ -1242,11 +1308,11 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden){wake();re
 let laps=[]; // gefahrene Abschnitte des Plans: [Name, erste Sekunde], der letzte ohne Name heißt: Plan zu Ende
 let usedPlan=false,rideName='',durDone=false;
 const timed=()=>cfg.dur>0&&!durDone&&!usedPlan&&(cfg.mode==='manual'||cfg.mode==='hr'); // geplante Dauer läuft
-const noHR='Für das Training nach Puls bitte zuerst den Pulsgurt verbinden und anlegen.';
 function start(auto){
   if(!trainer||run)return;
   if(hrMode()){
-    if(live.h==null&&auto!==true){say(noHR,true);return}
+    if(live.h==null&&auto!==true){hrWish=belt.want?now():0;askHr();return}
+    hrWish=0;
     hrInit(hr.w===null?cfg.hrMin:hr.w);
   }
   if(elapsed===0){warmOn=cfg.mode==='hr'&&cfg.hrWarm>0;durDone=false;const p=activePlan();rideName=cfg.mode==='test'?'FTP-Test':p?p.n:''}
@@ -1272,11 +1338,12 @@ $('skip').onclick=()=>{if(segs.length)nextSeg();else if(warming()){warmOn=false;
 $('reset').onclick=()=>{
   if(!saved&&!$('reset').dataset.sure){$('reset').dataset.sure=1;$('reset').textContent='Wirklich verwerfen?';setTimeout(()=>{delete $('reset').dataset.sure;$('reset').textContent='Neue Fahrt'},4000);return}
   delete $('reset').dataset.sure;$('reset').textContent='Neue Fahrt';
-  autoGo=false;disarm();pause();keep();if(rec.length)closeRide(RIDE+rec[0].t);newest.k=0;learnSoon();if(tab==='live')showTab('drive');keptN=0;elapsed=0;laps=[];rec=[];lastSample=-1;dist=0;segs=[];segI=0;segT=0;offset=0;saved=true;usedPlan=warmOn=durDone=false;rideName='';hr.w=null;hr.alarm='';store();ui();dotUi();
+  autoGo=false;hrWish=0;disarm();pause();keep();if(rec.length)closeRide(RIDE+rec[0].t);newest.k=0;learnSoon();if(tab==='live')showTab('drive');keptN=0;elapsed=0;laps=[];rec=[];lastSample=-1;dist=0;segs=[];segI=0;segT=0;offset=0;saved=true;usedPlan=warmOn=durDone=false;rideName='';hr.w=null;hr.alarm='';store();ui();dotUi();
 };
 function tick(){ // läuft per Timer und bei jedem Messwert, damit es auch im Hintergrund weitergeht
   const n=now();
   for(const k of ['p','c','h'])if(live[k]!=null&&n-live['t'+k]>5000)live[k]=null;
+  watchFeed(n);watchBelt(n);
   if(armed&&!run)watchMove(n);
   if(run&&!watchStill(n)){
     const dt=(n-last)/1000;last=n;elapsed+=dt;dist+=(live.v||0)/3.6*dt;
@@ -1337,7 +1404,7 @@ $('go2').onclick=()=>{if(run||elapsed)showTab('live');else if(!trainer)linkUp();
 $('wattin').onchange=()=>{const v=parseFloat($('wattin').value);if(isFinite(v)){cfg.watt=clamp(v);store();apply()}ui()};
 function linksUi(){
   const x=(n,up,want)=>up||want?`<span class="${up?'on':'off'}">${n}${up?'':' wird gesucht'}</span>`:'';
-  const h=[x('Kickr',trainer,!!device&&!userClosed),x('Puls',belt.up||(trainer&&trainer.kind==='demo'),belt.want),x('Zwift Ride'+(ZRS.some(k=>k.up)&&zrText().startsWith('nur')?' '+zrText():''),ZRS.some(k=>k.up),ZRS.some(k=>k.want))].join('')||'Noch nichts verbunden';
+  const h=[trainer&&trainer.mute?'<span class="off">Kickr ohne Messwerte</span>':x('Kickr',trainer,!!device&&!userClosed),x('Puls',belt.up||(trainer&&trainer.kind==='demo'),belt.want),x('Zwift Ride'+(ZRS.some(k=>k.up)&&zrText().startsWith('nur')?' '+zrText():''),ZRS.some(k=>k.up),ZRS.some(k=>k.want))].join('')||'Noch nichts verbunden';
   if(h!==linksUi.h)$('links').innerHTML=linksUi.h=h;
 }
 function ui(){
@@ -1902,7 +1969,7 @@ for(const b of $('modes').children)b.onclick=()=>{
   if((b.dataset.m==='interval'||b.dataset.m==='test')&&elapsed){say('Dafür bitte zuerst „Neue Fahrt“ wählen.',true);return}
   const m=b.dataset.m;if(m===cfg.mode)return;
   if(m==='hr'){ // stoßfrei aus der laufenden Fahrt übernehmen
-    if(run&&live.h==null){say(noHR,true);return}
+    if(run&&live.h==null){askHr();return}
     if(elapsed)hrInit(cfg.watt);else hr.w=null;
     if(run)say('Training nach Puls läuft.');
   }else if(cfg.mode==='hr'){

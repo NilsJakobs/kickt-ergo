@@ -29,4 +29,6 @@ Die Live-Ansicht zeigt eine gezeichnete Strecke: Belastungen sind Anstiege, Paus
 
 Ab 900 Punkten Breite ordnet sich die Live-Ansicht in zwei Spalten. Auf Handy und Tablet ändern die Lupen neben der Sonne die Größe der Anzeige.
 
-Der Zwift Ride besteht aus zwei Bluetooth-Geräten. Die linke Seite leitet die Tasten der rechten weiter, die rechte kennt nur sich selbst. Verbinde beide Seiten: zweimal auf „Zwift Ride“ tippen und jeweils einen anderen Eintrag wählen. Doppelt gemeldete Tasten zählen nur einmal.
+Der Zwift Ride besteht aus zwei Bluetooth-Geräten. Die linke Seite leitet die Tasten der rechten weiter, die rechte kennt nur sich selbst. Meist reicht deshalb die linke, die App merkt sie sich und spart so eine Bluetooth-Verbindung. Reagiert eine Seite nicht, verbindet ein weiteres Tippen auf „Zwift Ride“ auch die zweite. Doppelt gemeldete Tasten zählen nur einmal.
+
+Kommen vom Kickr oder vom Pulsgurt trotz Verbindung keine Werte, meldet sich die App nach 7 Sekunden neu an und verbindet notfalls neu.
