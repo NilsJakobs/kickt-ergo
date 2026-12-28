@@ -28,3 +28,5 @@ Die Fahrten liegen nur im Browser. Ab 5 ungesicherten Fahrten erinnert die App i
 Die Live-Ansicht zeigt eine gezeichnete Strecke: Belastungen sind Anstiege, Pausen Abfahrten. Tippen vergrößert sie, unter „Anzeige anpassen“ lässt sie sich ausschalten. Ihr Tempo ist aus Leistung und Steigung berechnet und wird nicht aufgezeichnet.
 
 Ab 900 Punkten Breite ordnet sich die Live-Ansicht in zwei Spalten. Auf Handy und Tablet ändern die Lupen neben der Sonne die Größe der Anzeige.
+
+Der Zwift Ride besteht aus zwei Bluetooth-Geräten. Die linke Seite leitet die Tasten der rechten weiter, die rechte kennt nur sich selbst. Verbinde beide Seiten: zweimal auf „Zwift Ride“ tippen und jeweils einen anderen Eintrag wählen. Doppelt gemeldete Tasten zählen nur einmal.
