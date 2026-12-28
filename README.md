@@ -24,3 +24,7 @@ Hältst du beim Fahren an, pausiert die Fahrt nach gut 4 Sekunden ohne Trittfreq
 Nach Intervallen, eigenen Trainings und dem FTP-Test zeigt die Auswertung jeden Abschnitt mit Watt, Puls und Trittfrequenz.
 
 Die Fahrten liegen nur im Browser. Ab 5 ungesicherten Fahrten erinnert die App im Tab „Fahrten“ an die Sicherung.
+
+Die Live-Ansicht zeigt eine gezeichnete Strecke: Belastungen sind Anstiege, Pausen Abfahrten. Tippen vergrößert sie, unter „Anzeige anpassen“ lässt sie sich ausschalten. Ihr Tempo ist aus Leistung und Steigung berechnet und wird nicht aufgezeichnet.
+
+Ab 900 Punkten Breite ordnet sich die Live-Ansicht in zwei Spalten. Auf Handy und Tablet ändern die Lupen unter den Diagrammen die Größe der Anzeige.

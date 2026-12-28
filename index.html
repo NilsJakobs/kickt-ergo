@@ -82,6 +82,9 @@ body:has(#msg.err) main{padding-bottom:calc(var(--dock) + 130px + env(safe-area-
 /* Hell und dunkel */
 .theme{width:48px;min-height:48px;padding:0;border-radius:50%;display:grid;place-items:center}
 .theme svg{width:23px;height:23px}
+.col{display:contents}
+.col>*{min-width:0}
+#size:not([hidden]){display:flex;gap:8px;margin-left:auto;margin-right:8px}
 :root[data-theme=light] .sun,:root:not([data-theme=light]) .moon{display:none}
 .sect h2.top{font-size:24px}
 #look1{display:flex;justify-content:center;align-items:center;gap:22px;margin:-4px 0}
@@ -212,6 +215,41 @@ canvas{width:100%;height:150px;display:block}
 .alllaps .laps{margin:0 0 14px}
 .alllaps .laps thead th{padding-top:12px}
 
+/* Strecke */
+#scene{position:relative;height:106px;margin:-14px -16px 8px;border-radius:18px 18px 0 0;overflow:hidden;background:var(--key)}
+#scv{height:100%}
+#bigbtn{position:absolute;right:0;top:0;width:52px;min-height:52px;padding:0;background:none;display:grid;place-items:center;color:#fff}
+#bigbtn svg{width:36px;height:36px;padding:7px;border-radius:50%;background:rgb(16 36 44/.72)}
+#bigseg,#bigvals{display:none}
+#hud{position:relative}
+@media(orientation:portrait),(min-height:521px){
+  .road #seg:not([hidden]){display:block;margin:0}
+  .road #seg>div:first-child,.road #segleft{position:absolute;top:8px;background:var(--glass);border-radius:13px;padding:5px 11px;line-height:1.25}
+  .road #seg>div:first-child{left:8px;max-width:45%}
+  .road #segname{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .road #segnext{font-size:13px}
+  .road #segleft{right:8px;font-size:25px;padding:7px 11px}
+  .road #scene:has(~#seg:not([hidden])) #bigbtn{top:auto;bottom:0}
+}
+body.road #course{height:20px;margin:0 0 6px}
+body.big{overflow:hidden}
+.big #scene{position:fixed;inset:0;z-index:5;height:auto;margin:0;border-radius:0}
+.big #bigbtn{right:calc(6px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top))}
+.big #bigbtn svg{width:44px;height:44px;padding:9px}
+.big #bigseg{display:flex;align-items:baseline;gap:12px;position:absolute;left:calc(14px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));max-width:calc(100% - 90px);padding:6px 14px;border-radius:14px;background:var(--glass);font-weight:600}
+.big #bigseg:has(#bsn:empty){display:none}
+#bsl{font-size:22px}
+.big #bigvals{display:grid;grid-template-columns:repeat(5,auto);justify-content:space-between;gap:4px 12px;position:absolute;inset:auto 0 0;padding:12px calc(18px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));background:var(--glass)}
+#bigvals div{text-align:center}
+#bigvals b{display:block;font-size:clamp(26px,5.6vw,60px);line-height:1.15}
+#bigvals span{color:var(--dim);font-size:14px}
+#bigvals .z b{color:var(--soll)}
+#bigvals .p b{color:var(--ist)}
+@media(orientation:portrait) and (max-width:599px){.big #bigvals{grid-template-columns:repeat(6,1fr)}#bigvals div{grid-column:span 2}#bigvals .z,#bigvals .p{grid-column:span 3}#bigvals .z b,#bigvals .p b{font-size:58px}#bigvals b{font-size:34px}}
+.big #dock{z-index:6;inset:calc(64px + env(safe-area-inset-top)) 0 auto;background:none;border:0;padding:0 14px;pointer-events:none}
+.big #dock .acts,.big nav{display:none!important}
+.big #msg{top:0;bottom:auto;margin:0 auto}
+
 /* Zeitfenster der Diagramme */
 #win{margin-bottom:14px}
 #win .tabs{grid-auto-flow:row;grid-template-columns:repeat(6,minmax(0,1fr)) minmax(48px,1.35fr);margin:4px -3px 0;padding:0}
@@ -305,12 +343,37 @@ body[data-tab=live] main{overflow-anchor:none}
   #hud .vals.snug b{font-size:26px}
   #hud .vals.snug b.long{font-size:22px}
   #seg[hidden]~.vals{grid-row:1/span 2}
+  #scene{grid-column:2;grid-row:1;height:92px;margin:-10px -16px 8px 0;border-radius:0 18px 0 18px}
+  .road .dial{grid-row:1/span 4}
+  .road #hud{grid-template-rows:auto auto auto 1fr}
+  .road #course{display:none}
+  .road #seg{grid-row:2}
+  .road #hud .vals{grid-row:3}
+  .road #zone{grid-row:4}
   #tgt{font-size:72px}
   body.byhr #tgt{font-size:56px}
   body.byhr #tlab,body.byhr #tunit{line-height:1.15;font-size:13px}
   #tape{height:84px;margin:4px 0 0;border-radius:10px}
   #seg{margin-bottom:6px}
   .steps button{min-height:46px}
+}
+/* Große Bildschirme: Live in zwei Spalten */
+@media(min-width:600px) and (min-height:760px){#scene{height:190px}}
+@media(min-width:900px) and (min-height:521px){
+  body{--dock:72px}
+  body[data-tab=rides]{--dock:72px}
+  #dock>div,nav{margin:0;max-width:none}
+  #dock{display:flex;gap:14px;align-items:center;justify-content:center;padding:6px max(14px,calc((100vw - 1480px)/2)) calc(6px + env(safe-area-inset-bottom))}
+  .acts{flex:1}
+  nav{flex:1;order:-1;max-width:640px!important}
+  body[data-tab=live] main{max-width:1500px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  body[data-tab=live] main>*{grid-column:1/-1}
+  body[data-tab=live] main>.col{display:grid;gap:16px;align-content:start;grid-column:auto}
+  body[data-tab=live] #look{width:100%;max-width:692px;margin:auto}
+  body[data-tab=live] #report{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+  .facts b{font-size:26px}
+  #report>h2{grid-column:1/-1}
+  #scene{height:clamp(110px,calc(100vh - 640px),540px)}
 }
 @media(prefers-reduced-motion:reduce){*,*::after{transition:none!important}}
 </style>
@@ -405,7 +468,14 @@ body[data-tab=live] main{overflow-anchor:none}
   </div>
 
   <p id="links" class="live"></p>
+  <div class="col live">
   <section id="hud" class="glass live">
+    <div id="scene" hidden>
+      <canvas id="scv" role="img" aria-label="Straße durch eine Landschaft, die Steigung folgt deinem Training"></canvas>
+      <button id="bigbtn" type="button"></button>
+      <div id="bigseg"><span id="bsn"></span><b id="bsl" class="num"></b></div>
+      <div id="bigvals"><div class="z"><b id="bz" class="num"></b><span id="bzl"></span></div><div class="p"><b id="bp" class="num"></b><span>Watt</span></div><div><b id="bh" class="num"></b><span>Puls</span></div><div><b id="bc" class="num"></b><span>U/min</span></div><div><b id="bt" class="num"></b><span>Zeit</span></div></div>
+    </div>
     <div id="seg" hidden>
       <div><span id="segname"></span><small id="segnext"></small></div>
       <span id="segleft" class="num"></span>
@@ -426,9 +496,12 @@ body[data-tab=live] main{overflow-anchor:none}
     <button type="button" class="num" data-d="5" aria-label="5 Watt mehr">+5</button>
     <button type="button" class="num" data-d="25" aria-label="25 Watt mehr">+25</button>
   </div>
+  </div>
+  <div class="col live">
   <section class="glass live" id="stats"><div class="facts" id="more"></div></section>
   <div class="glass live" id="chart"><div id="win"><span class="lab">Zeitfenster in Minuten</span><div class="tabs" id="wins"></div></div><canvas id="cv" role="img" aria-label="Verlauf der Messwerte"></canvas></div>
-  <div id="look1" class="live"><button id="lookbtn" class="quiet" type="button">Anzeige anpassen</button><button class="theme" type="button"></button></div>
+  </div>
+  <div id="look1" class="live"><button id="lookbtn" class="quiet" type="button">Anzeige anpassen</button><span id="size" hidden><button class="theme" id="zout" type="button" aria-label="Verkleinern, mehr anzeigen"><svg class="i" viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.2 15.2 20 20M7.8 10.5h5.4"/></svg></button><button class="theme" id="zin" type="button" aria-label="Vergrößern"><svg class="i" viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.2 15.2 20 20M7.8 10.5h5.4M10.5 7.8v5.4"/></svg></button></span><button class="theme" type="button"></button></div>
   <section id="look" class="live" hidden></section>
   <section id="report" class="live" hidden></section>
   <button id="save" class="live idle" type="button" hidden>TCX speichern</button>
@@ -470,7 +543,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=26;
+const VER=27;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -534,7 +607,7 @@ const limit=(p,ms)=>{let t;return Promise.race([p,new Promise((_,no)=>t=setTimeo
 const fmt=s=>{s=Math.max(0,Math.round(s));const h=s/3600|0,m=(s%3600)/60|0,x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
 
 /* ---------- Einstellungen ---------- */
-const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,blocks:[],fields:null,charts:null,win:10,theme:'dark',auto:true};
+const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,blocks:[],fields:null,charts:null,win:10,theme:'dark',auto:true,zoom:1,scene:!matchMedia('(prefers-reduced-motion:reduce)').matches};
 let cfg={...DEF};
 try{cfg={...DEF,...JSON.parse(localStorage.getItem('kickr-ergo')||'{}')}}catch(e){}
 const store=()=>{try{localStorage.setItem('kickr-ergo',JSON.stringify(cfg))}catch(e){}};
@@ -1302,7 +1375,7 @@ const WAIT='Pause, tritt los zum Weiterfahren';
 function draw(){
   txt(navLive,run&&tab!=='live'?`Live ${fmt(Math.floor(elapsed))}`:'Live');
   if(tab!=='live')return;
-  chart();
+  chart();sceneUi();
   if(run)linksUi();
   const h=hrMode(),w=target(),up=d=>(d>0?'+':'−')+Math.abs(d),ist=watts(3);
   const soll=h?Math.round(goal()):isPlan()&&!segs.length?clamp((plan()[0]||{a:0}).a):w;
@@ -1368,6 +1441,162 @@ function cellsUi(byHr){
   });
   $('top').classList.toggle('tight',len>13);$('top').classList.toggle('snug',len>11); // snug wirkt nur auf schmalen Bildschirmen
 }
+/* Strecke: gezeichnete Landschaft mit Blick von hinten. Aus dem Training wird ein Höhenprofil, Belastungen sind Anstiege.
+   Das Tempo folgt aus Leistung und Steigung, denn das Tempo des Kickr hängt im Ergometer-Betrieb vor allem am Gang. */
+const STEEP=5,FAR=440,MASS=85; // Überhöhung des Bildes, Sichtweite in m, Fahrer und Rad in kg
+const scn={raf:0,at:0,s:0,v:0,ph:0,key:'',segs:null,D:null,H:null,signs:[],base:null,vis:true,pal:null,big:false,res:2,slow:0};
+const share=(w,h)=>h?.4+(h/cfg.maxHR-.6)*2.3:w/cfg.ftp; // Anstrengung als Anteil der FTP, bei Pulsvorgabe geschätzt
+const grade=x=>Math.max(-.035,Math.min(.07,(x-.62)*.13));
+const drag=(v,g)=>MASS*9.81*(g+.004)+.19*v*v;
+function cruise(p,g){let a=1.5,b=22;for(let i=0;i<18;i++){const v=(a+b)/2;drag(v,g)*v>p?b=v:a=v}return a} // Tempo im Gleichgewicht, m/s
+function layRoad(){ // Plan in Strecke umrechnen: je Sekunde zurückgelegter Weg und Höhe
+  const G=[],E=[],byHr=hrMode();scn.signs=[];const at=[];
+  for(const g of segs){at.push(G.length);const n=Math.max(1,Math.round(g.d));for(let i=0;i<n;i++){const x=share(segW(g,i),byHr?g.h:0);E.push(x);G.push(grade(x))}}
+  const end=G.length;for(let i=0;i<90;i++){E.push(.5);G.push(0)}
+  const n=G.length,D=new Float32Array(n+1),H=new Float32Array(n+1),sum=new Float64Array(n+1);for(let i=0;i<n;i++)sum[i+1]=sum[i]+G[i];
+  for(let i=0;i<n;i++){const a=Math.max(0,i-5),b=Math.min(n,i+6),g=(sum[b]-sum[a])/(b-a),v=cruise(Math.max(40,E[i]*cfg.ftp),g);D[i+1]=D[i]+v;H[i+1]=H[i]+v*g*STEEP}
+  segs.forEach((g,i)=>{if(i)scn.signs.push({s:D[at[i]],t:byHr?String(g.h):Math.round(g.a)+' W'})});scn.signs.push({s:D[end],t:'Ziel'});
+  scn.D=D;scn.H=H;
+}
+const roadAt=t=>{const D=scn.D,i=Math.max(0,Math.min(D.length-2,Math.floor(t)));return D[i]+(D[i+1]-D[i])*Math.min(1,Math.max(0,t-i))};
+function rise(s){ // Höhe an der Stelle s
+  const u=1.1*Math.sin(s/61)+.45*Math.sin(s/23+1);
+  if(!scn.D)return u+5*Math.sin(s/140)+2*Math.sin(s/57);
+  const D=scn.D,H=scn.H;let a=0,b=D.length-1;if(s<=0)return u;if(s>=D[b])return u+H[b];
+  while(b-a>1){const m=(a+b)>>1;D[m]<=s?a=m:b=m}
+  return u+H[a]+(H[b]-H[a])*(s-D[a])/(D[b]-D[a]);
+}
+const bend=s=>26*Math.sin(s/170)+9*Math.sin(s/83+2),turn=s=>26/170*Math.cos(s/170)+9/83*Math.cos(s/83+2); // Kurven und ihre Richtung
+const dice=n=>{const x=Math.sin(n*127.1)*43758.5453;return x-Math.floor(x)};
+const LAND={
+  dark:{sky:['#0e2a3a','#2f5563','#c98a5b'],sun:'#ffd9a0',m1:'#3d5c68',m2:'#294955',haze:[126,112,98],ga:[30,68,62],gb:[26,60,56],road:[62,74,82],edge:[214,222,222],tree:[17,48,47],leaf:[24,62,52],post:[232,236,234]},
+  light:{sky:['#8cc3dc','#c3e0e8','#f6ead2'],sun:'#fffdf2',m1:'#a9c5cc',m2:'#86adb0',haze:[206,221,216],ga:[126,170,112],gb:[117,161,105],road:[126,136,142],edge:[255,255,255],tree:[52,104,82],leaf:[78,134,82],post:[255,255,255]}};
+function shades(){ // Farben je Entfernung vorab mischen: weiter weg wird dunstiger
+  const L=LAND[cfg.theme==='light'?'light':'dark'],o={L};
+  for(const k of ['ga','gb','road','edge','tree','leaf','post'])o[k]=Array.from({length:13},(_,i)=>{const f=Math.pow(i/12,.8)*.86;return`rgb(${L[k].map((c,j)=>Math.round(c+(L.haze[j]-c)*f))})`});
+  return o;
+}
+function sceneStep(dt){
+  const on=inPlan();
+  if(on?(scn.segs!==segs||scn.ftp!==cfg.ftp):scn.segs){
+    if(on){layRoad();scn.segs=segs;scn.ftp=cfg.ftp;scn.s=-1e6}
+    else{scn.segs=scn.D=scn.H=null;scn.signs=[];scn.base=null}
+    scn.key='';
+  }
+  const w=grade(share(target(),0))*STEEP*.7;scn.base=scn.base===null||!run?w:scn.base+(w-scn.base)*Math.min(1,dt/3); // ohne Plan: leicht wellig, mehr Watt heißt mehr Steigung
+  const slope=(rise(scn.s+4)-rise(scn.s-4))/8+(scn.D?0:scn.base),p=run?watts(3)||0:0;scn.slope=slope;
+  if(run){let a=(p/Math.max(scn.v,2)-drag(scn.v,slope/STEEP))/MASS;scn.v=Math.max(0,Math.min(20,scn.v+Math.max(-3,Math.min(3,a*2))*dt))}
+  else scn.v=scn.v<.1?0:scn.v*Math.exp(-dt*1.6);
+  let v=scn.v;
+  if(on){ // an den Plan gekoppelt, damit der Anstieg genau mit der Belastung beginnt
+    let t=segT;for(const x of segs){if(x===segs[segI])break;t+=Math.max(1,Math.round(x.d))}
+    const d=roadAt(t)-scn.s;if(Math.abs(d)>250){scn.s+=d;scn.v=v=run?8:0;scn.key=''}else if(run)v=Math.max(0,v+Math.max(-4,Math.min(4,d*.2)));
+  }
+  scn.s+=v*dt;const c=live.c!=null?live.c:p>20?80:0;if(run)scn.ph=(scn.ph+c/60*dt*6.2832)%6.2832;
+}
+function paintScene(){
+  const c=$('scv'),W=c.clientWidth,H=c.clientHeight;if(!W||!H)return false;
+  const r=Math.min(scn.res,devicePixelRatio||1);if(c.width!==Math.round(W*r)||c.height!==Math.round(H*r)){c.width=Math.round(W*r);c.height=Math.round(H*r)}
+  if(!scn.key||!scn.pal)scn.pal=shades();
+  const g=c.getContext('2d'),P=scn.pal,L=P.L,s=scn.s,low=scn.big?$('bigvals').offsetHeight:0,h=H-low;g.setTransform(r,0,0,r,0,0);
+  const f=Math.min(1.5*h,1.15*W),mid=W/2,hor=h*(h>W?.5:.42),back=6.5,cam=2.2,s0=s-back,h0=rise(s)+cam,tilt=.72*scn.slope,dir=turn(s),b0=bend(s),base=scn.D?0:scn.base;
+  const Y=z=>hor-f*((rise(s0+z)-h0+(base-tilt)*(z-back))/z),X=z=>mid+f*(bend(s0+z)-b0-dir*(z-back))/z;
+  // Himmel, Sonne, Berge
+  const low2=Math.min(H,hor+h*.36); // weiter unten ist immer Boden
+  const q=g.createLinearGradient(0,0,0,hor+h*.1);L.sky.forEach((k,i)=>q.addColorStop([0,.55,1][i],k));g.fillStyle=q;g.fillRect(0,0,W,low2);
+  const lift=f*tilt*.5,pan=dir*f;
+  g.fillStyle=L.sun;g.globalAlpha=.9;g.beginPath();g.arc(mid+W*.24-pan*.9,hor-h*.16+lift,Math.max(6,h*.055),0,7);g.fill();g.globalAlpha=1;
+  for(const [col,amp,len,k,off] of [[L.m1,.2,.26,.8,0],[L.m2,.12,.17,1,5]]){
+    g.fillStyle=col;g.beginPath();g.moveTo(0,low2);for(let x=0;x<=W+8;x+=8){const u=(x+pan*k)/h/len*.55+off;g.lineTo(x,hor+lift+h*.03-h*amp*(.55+.3*Math.sin(u)+.17*Math.sin(u*2.3+1)+.07*Math.sin(u*5.1)))}
+    g.lineTo(W,low2);g.fill();
+  }
+  // Boden und Straße von hinten nach vorn, so verdecken Kuppen von selbst, was dahinter liegt
+  const cut=[];for(let a=Math.ceil((s0+2.2)/6)*6;a<s0+180;a+=6)cut.push(a-s0);for(let a=Math.ceil((s0+180)/24)*24;a<s0+FAR;a+=24)cut.push(a-s0);
+  if(cut[0]>2.6)cut.unshift(2.2);
+  const side=(a,k)=>5*Math.pow(Math.sin(a/97+k*2.1),2)+2*Math.sin(a/41+k); // Gelände links und rechts der Straße, m
+  const sgn=scn.signs.filter(x=>x.s>s0+3&&x.s<s0+FAR);let zf=FAR,yf=Y(FAR),xf=X(FAR);
+  for(let i=cut.length-1;i>=0;i--){
+    const z=cut[i],a=Math.round((s0+z)/6),y=Y(z),x=X(z),m=Math.min(12,Math.round(zf/FAR*12)),w=f*2.9/z,wf=f*2.9/zf;
+    const lf=yf-f*side(s0+zf,0)/zf,rf=yf-f*side(s0+zf,1)/zf;
+    g.fillStyle=(a>>1)&1?P.ga[m]:P.gb[m];g.beginPath();g.moveTo(0,lf);g.lineTo(xf-wf*2.2,yf);g.lineTo(xf+wf*2.2,yf);g.lineTo(W,rf);
+    if(i){g.lineTo(W,y-f*side(s0+z,1)/z+1);g.lineTo(x+w*2.2,y+1);g.lineTo(x-w*2.2,y+1);g.lineTo(0,y-f*side(s0+z,0)/z+1)}else{g.lineTo(W,H);g.lineTo(0,H)}
+    g.fill();
+    if(y>yf){
+      const quad=(l,rr)=>{g.beginPath();g.moveTo(xf+wf*l,yf);g.lineTo(xf+wf*rr,yf);g.lineTo(x+w*rr,y+.6);g.lineTo(x+w*l,y+.6);g.fill()};
+      g.fillStyle=P.road[m];quad(-1,1);
+      if(zf<200){g.fillStyle=P.edge[m];quad(-.95,-.91);quad(.91,.95);if(a&1)quad(-.018,.018)}
+    }
+    // Bäume und Leitpfosten zwischen diesem und dem nächsten Schnitt
+    for(let n=Math.ceil((s0+z)/9);n*9<s0+zf;n++){
+      const d=n*9-s0;if(d<4)continue;const yy=Y(d),xx=X(d),u=f/d,k=Math.min(12,Math.round(d/FAR*12));
+      for(const e of [0,1]){
+        const h1=dice(n*2+e);
+        if(n%4===0&&d<170){const px=xx+(e?1:-1)*3.5*u,ph=1*u;g.fillStyle=P.post[k];g.fillRect(px-.07*u,yy-ph,.14*u,ph);g.fillStyle='#10242c';g.fillRect(px-.07*u,yy-.82*ph,.14*u,.2*ph)}
+        if(h1>.62)continue;
+        const o=6.5+dice(n*3+e*7)*dice(n+e)*34,tx=xx+(e?1:-1)*o*u;if(tx<-60*u/9||tx>W+60*u/9)continue;
+        const edge=Math.max(1,Math.abs((e?W:0)-xx)),ty=yy-u*side(n*9,e)*Math.max(0,Math.min(1,(Math.abs(tx-xx)-6.4*u)/edge)),t=(4+dice(n*5+e)*5)*u;
+        if(h1<.42){g.fillStyle=P.tree[k];g.beginPath();g.moveTo(tx,ty-t);g.lineTo(tx+t*.2,ty-t*.42);g.lineTo(tx+t*.11,ty-t*.42);g.lineTo(tx+t*.27,ty-t*.08);g.lineTo(tx+t*.04,ty-t*.08);g.lineTo(tx+t*.04,ty+1);g.lineTo(tx-t*.04,ty+1);g.lineTo(tx-t*.04,ty-t*.08);g.lineTo(tx-t*.27,ty-t*.08);g.lineTo(tx-t*.11,ty-t*.42);g.lineTo(tx-t*.2,ty-t*.42);g.fill()}
+        else{g.fillStyle=P.tree[k];g.fillRect(tx-t*.03,ty-t*.35,t*.06,t*.35+1);g.fillStyle=P.leaf[k];g.beginPath();g.ellipse(tx,ty-t*.5,t*.24,t*.3,0,0,7);g.fill()}
+      }
+    }
+    for(const b of sgn){const d=b.s-s0;if(d>=z&&d<zf)gate(g,X(d),Y(d),f/d,b.t)}
+    zf=z;yf=y;xf=x;
+  }
+  g.save();g.translate(mid,Y(back));g.rotate(Math.max(-.12,Math.min(.12,-(turn(s+3)-turn(s-3))*scn.v*.35)));rider(g,f/back,scn.ph);g.restore();
+  return true;
+}
+function gate(g,x,y,u,t){ // Bogen über der Straße, wo ein neuer Abschnitt beginnt: Gelb steht auch hier für das Ziel
+  g.fillStyle='#dfe7e8';g.fillRect(x-3.6*u,y-4.6*u,.22*u,4.6*u);g.fillRect(x+3.38*u,y-4.6*u,.22*u,4.6*u);
+  g.fillStyle='#ffbf47';g.fillRect(x-3.6*u,y-5.6*u,7.2*u,1.5*u);
+  if(u>3){g.fillStyle='#1d1a10';g.font=`700 ${1.25*u}px system-ui,-apple-system,sans-serif`;g.textAlign='center';g.fillText(t,x,y-4.4*u);g.textAlign='left'}
+}
+function rider(g,u,ph){ // von hinten, Maße in m, Beine drehen mit der echten Trittfrequenz
+  const sw=Math.sin(ph)*.018,line=(w,col,...p)=>{g.strokeStyle=col;g.lineWidth=w*u;g.beginPath();g.moveTo(p[0]*u,-p[1]*u);for(let i=2;i<p.length;i+=2)g.lineTo(p[i]*u,-p[i+1]*u);g.stroke()};
+  g.lineCap=g.lineJoin='round';
+  g.fillStyle='rgb(0 0 0/.3)';g.beginPath();g.ellipse(0,0,.42*u,.07*u,0,0,7);g.fill();
+  line(.07,'#0c161a',0,.05,0,.64);line(.045,'#e8eef0',0,.62,0,.93);
+  for(const k of [1,-1]){
+    const a=ph+(k>0?0:Math.PI),fy=.29+.17*Math.sin(a),ky=.68+.13*Math.sin(a),kx=k*(.15+.02*Math.sin(a));
+    line(.095,'#c98f6b',kx,ky,k*.12,fy+.08);line(.09,'#f4f7f7',k*.12,fy+.05,k*.12,fy-.02);line(.15,'#16262d',k*.09+sw,.95,kx,ky);
+  }
+  line(.1,'#3f9dbb',-.2+sw,1.36,-.29+sw,1.17,-.23,1.02);line(.1,'#3f9dbb',.2+sw,1.36,.29+sw,1.17,.23,1.02);
+  g.fillStyle='#16262d';g.beginPath();g.ellipse(sw*u,-.97*u,.19*u,.13*u,0,0,7);g.fill();
+  g.fillStyle='#7fdcf5';g.beginPath();g.moveTo((-.16+sw)*u,-1*u);g.quadraticCurveTo((-.25+sw)*u,-1.2*u,(-.23+sw)*u,-1.36*u);g.quadraticCurveTo(sw*u,-1.5*u,(.23+sw)*u,-1.36*u);g.quadraticCurveTo((.25+sw)*u,-1.2*u,(.16+sw)*u,-1*u);g.fill();
+  line(.03,'#3f9dbb',-.14+sw,1.1,.14+sw,1.1);
+  g.fillStyle='#c98f6b';g.fillRect((-.05+sw)*u,-1.5*u,.1*u,.1*u);
+  g.fillStyle='#f4f7f7';g.beginPath();g.ellipse(sw*u,-1.57*u,.115*u,.135*u,0,0,7);g.fill();line(.02,'#7b8d95',-.045+sw,1.52,-.045+sw,1.65);line(.02,'#7b8d95',.045+sw,1.52,.045+sw,1.65);
+}
+function sceneFrame(ts){
+  scn.raf=0;if(!cfg.scene||tab!=='live')return;
+  if(ts-scn.at<28){scn.raf=requestAnimationFrame(sceneFrame);return} // 30 Bilder je Sekunde reichen und schonen den Akku
+  const gap=ts-scn.at,dt=Math.min(.5,gap/1000);scn.at=ts;
+  if(gap<240&&scn.res>1){scn.slow=gap>55?scn.slow+1:Math.max(0,scn.slow-.5);if(scn.slow>15){scn.res-=.5;scn.slow=0}} // Gerät kommt nicht nach: gröber zeichnen
+  sceneStep(dt);
+  const c=$('scv'),key=[c.clientWidth,c.clientHeight,cfg.theme,scn.D?'':cfg.watt].join();
+  const move=run||scn.v>0;
+  if(scn.vis&&(move||key!==scn.key)){if(paintScene())scn.key=key}
+  if(move&&scn.vis)scn.raf=requestAnimationFrame(sceneFrame);
+}
+function sceneUi(){ // viermal je Sekunde aus draw(): stößt das Bild an, wenn es steht
+  $('scene').hidden=!cfg.scene;document.body.classList.toggle('road',cfg.scene);
+  if(!cfg.scene){bigUi(false);return}
+  if(!scn.raf)scn.raf=requestAnimationFrame(sceneFrame);
+  if(!scn.big)return;
+  const h=hrMode();txt('bz',h?Math.round(goal()):target());txt('bzl',h?'Ziel-Puls':'Ziel');txt('bp',watts(3)??'–');txt('bh',live.h||'–');txt('bc',live.c==null?'–':Math.round(live.c));txt('bt',fmt(Math.floor(elapsed)));
+  const seg=!$('seg').hidden;txt('bsn',armed?WAIT:!run&&elapsed>0?'Pause':seg?$('segname').textContent:'');txt('bsl',seg&&run?$('segleft').textContent:'');
+}
+function bigUi(on){
+  if(scn.big===on&&$('bigbtn').firstChild)return;
+  scn.big=on;scn.key='';document.body.classList.toggle('big',on);const b=$('bigbtn');
+  b.setAttribute('aria-label',on?'Großes Bild schließen':'Strecke groß anzeigen');
+  b.innerHTML=`<svg class="i" viewBox="0 0 24 24"><path d="${on?'M6 6l12 12M18 6L6 18':'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7'}"/></svg>`;
+  if(on)draw();
+}
+bigUi(false);
+$('bigbtn').onclick=()=>bigUi(!scn.big);$('scv').onclick=()=>{if(!scn.big)bigUi(true)};
+addEventListener('keydown',e=>{if(e.key==='Escape')bigUi(false)});
+if(window.IntersectionObserver)new IntersectionObserver(l=>{scn.vis=l[l.length-1].isIntersecting}).observe($('scv'));
+
 /* Anzeige anpassen */
 let looking=false;
 function lookKeep(fn){ // Änderungen darüber sollen die Seite nicht unter dem Finger verschieben
@@ -1426,11 +1655,14 @@ function lookUi(){
     const c=node('div','chips');for(const k of left.filter(k=>FIELD[k][0]===g)){const b=node('button','','+ '+FIELD[k][1]);b.type='button';b.onclick=()=>{f.push(k);lookSave()};c.append(b)}
     el.append(node('h3','',g),c);
   }
-  const g=node('div','group');
-  for(const k in CHART){const l=node('label','check'),i=node('input');i.type='checkbox';i.checked=cfg.charts[k];i.onchange=()=>lookKeep(()=>{cfg.charts[k]=i.checked;store();ui();redraw()});l.append(node('span','',CHART[k]),i);g.append(l)}
-  const std=node('button','quiet','Standard wiederherstellen');std.type='button';std.onclick=()=>{cfg.fields=[...STD];cfg.charts=cleanCharts(null);lookSave()};
+  const g=node('div','group'),g2=node('div','group');
+  const tick=(box,name,on,set)=>{const l=node('label','check'),i=node('input');i.type='checkbox';i.checked=on;i.onchange=()=>lookKeep(()=>{set(i.checked);store();ui();redraw()});l.append(name,i);box.append(l)};
+  const road=node('span','','Strecke');road.append(node('small','','Bewegtes Bild: Belastungen sind Anstiege, Pausen Abfahrten.'));
+  tick(g2,road,cfg.scene,v=>{cfg.scene=v});
+  for(const k in CHART)tick(g,node('span','',CHART[k]),cfg.charts[k],v=>{cfg.charts[k]=v});
+  const std=node('button','quiet','Standard wiederherstellen');std.type='button';std.onclick=()=>{cfg.fields=[...STD];cfg.charts=cleanCharts(null);cfg.scene=DEF.scene;lookSave()};
   const done=node('button','','Fertig');done.type='button';done.onclick=()=>{$('lookbtn').onclick();scrollTo(0,0)};
-  el.append(node('h2','','Diagramme'),g,done,std);
+  el.append(node('h2','','Bild'),g2,node('h2','','Diagramme'),g,done,std);
 }
 $('lookbtn').onclick=()=>{looking=!looking;lookUi();ui();if(looking)$('look').scrollIntoView({block:'start'})};
 /* Kalorien aus der getretenen Arbeit in kJ. 21 % Wirkungsgrad: so passen sie zu den Werten aus Garmin und Strava. */
@@ -1469,7 +1701,7 @@ function chart(){
     drawn=chartKey();plot(c,run?lastPart(cfg.win):thin(rec,500),run);
   });
 }
-const redraw=()=>{cancelAnimationFrame(frame);frame=0;drawn='';tape.w=0;tape.r='';draw()};
+const redraw=()=>{cancelAnimationFrame(frame);frame=0;drawn='';scn.key='';tape.w=0;tape.r='';draw()};
 function plot(c,d,run){
   const on=anyChart()?cfg.charts:cleanCharts(null),has=[on.p,on.h&&d.some(x=>x.h),on.c&&d.some(x=>x.c!=null)],r=devicePixelRatio||1,W=c.clientWidth;
   const rows=d.length<2?0:has.filter(Boolean).length,H=4+150*Math.max(1,rows),at=i=>30+150*has.slice(0,i).filter(Boolean).length; // Oberkante des i-ten Diagramms
@@ -2239,6 +2471,7 @@ function showRide(t,x){
   el.append(bar);
 }
 function showTab(n){
+  if(n!=='live')bigUi(false);
   tab=n;document.body.dataset.tab=n;
   for(const b of document.querySelectorAll('nav button'))b.dataset.tab===n?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current');
   if(n==='rides'){keep();rides()}else ui();
@@ -2261,10 +2494,21 @@ for(const m of WIN){const b=node('button','',m||'Alles');b.type='button';b.setAt
 winUi();
 /* Hell und dunkel. Die Taste zeigt, wohin sie umschaltet. */
 const SKY='<svg class="i sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg><svg class="i moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10Z"/></svg>';
+/* Größe der Anzeige: kleiner heißt, der Bildschirm fasst mehr. Handy und Tablet rechnen das selbst über den Viewport um, am Computer gibt es dafür Strg und Minus. */
+const ZOOM=[.5,.6,.7,.8,.9,1,1.15,1.3],TOUCH=IOS||/Android/.test(navigator.userAgent),ZMIN=Math.min(screen.width,screen.height)<600?.7:.5;
+if(!ZOOM.includes(cfg.zoom))cfg.zoom=1;
+function zoomUi(){
+  if(!TOUCH)return;
+  const m=document.querySelector('meta[name=viewport]'),z=cfg.zoom,set=x=>{m.content=(z===1?'width=device-width,':'')+`initial-scale=${z},minimum-scale=${z}${x},viewport-fit=cover`};
+  $('size').hidden=false;$('zout').disabled=z<=ZMIN;$('zin').disabled=z===ZOOM[ZOOM.length-1];
+  set(`,maximum-scale=${z}`);clearTimeout(zoomUi.t);zoomUi.t=setTimeout(()=>set(''),400); // danach geht das Aufziehen mit zwei Fingern wieder
+}
+const zoomBy=d=>{cfg.zoom=ZOOM[Math.max(0,Math.min(ZOOM.length-1,ZOOM.indexOf(cfg.zoom)+d))];store();zoomUi();say(`Größe ${Math.round(cfg.zoom*100)} %`);setTimeout(()=>{redraw();$('look1').scrollIntoView({block:'nearest'})},450)};
+$('zout').onclick=()=>zoomBy(-1);$('zin').onclick=()=>zoomBy(1);if(cfg.zoom!==1||TOUCH)zoomUi();
 function themeUi(){
   const hell=cfg.theme==='light';document.documentElement.dataset.theme=hell?'light':'dark';
   document.querySelector('meta[name=theme-color]').content=hell?'#dde7ea':'#17303a';
-  for(const b of document.querySelectorAll('.theme')){
+  for(const b of document.querySelectorAll('.theme:not(#zin,#zout)')){
     if(!b.firstChild){b.innerHTML=SKY;b.onclick=()=>{cfg.theme=cfg.theme==='light'?'dark':'light';store();themeUi();redraw();if(tab==='rides'&&openRide!==null)rides()}}
     b.setAttribute('aria-label',hell?'Dunkle Ansicht':'Helle Ansicht');
   }
