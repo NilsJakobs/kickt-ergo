@@ -84,7 +84,8 @@ body:has(#msg.err) main{padding-bottom:calc(var(--dock) + 130px + env(safe-area-
 .theme svg{width:23px;height:23px}
 .col{display:contents}
 .col>*{min-width:0}
-#size:not([hidden]){display:flex;gap:8px;margin-left:auto;margin-right:8px}
+.size{display:flex;gap:8px;margin-left:auto}
+#look1 .size{margin-right:8px}
 :root[data-theme=light] .sun,:root:not([data-theme=light]) .moon{display:none}
 .sect h2.top{font-size:24px}
 #look1{display:flex;justify-content:center;align-items:center;gap:22px;margin:-4px 0}
@@ -501,7 +502,7 @@ body[data-tab=live] main{overflow-anchor:none}
   <section class="glass live" id="stats"><div class="facts" id="more"></div></section>
   <div class="glass live" id="chart"><div id="win"><span class="lab">Zeitfenster in Minuten</span><div class="tabs" id="wins"></div></div><canvas id="cv" role="img" aria-label="Verlauf der Messwerte"></canvas></div>
   </div>
-  <div id="look1" class="live"><button id="lookbtn" class="quiet" type="button">Anzeige anpassen</button><span id="size" hidden><button class="theme" id="zout" type="button" aria-label="Verkleinern, mehr anzeigen"><svg class="i" viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.2 15.2 20 20M7.8 10.5h5.4"/></svg></button><button class="theme" id="zin" type="button" aria-label="Vergrößern"><svg class="i" viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.2 15.2 20 20M7.8 10.5h5.4M10.5 7.8v5.4"/></svg></button></span><button class="theme" type="button"></button></div>
+  <div id="look1" class="live"><button id="lookbtn" class="quiet" type="button">Anzeige anpassen</button><button class="theme" type="button"></button></div>
   <section id="look" class="live" hidden></section>
   <section id="report" class="live" hidden></section>
   <button id="save" class="live idle" type="button" hidden>TCX speichern</button>
@@ -543,7 +544,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=27;
+const VER=28;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -2497,18 +2498,31 @@ const SKY='<svg class="i sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/
 /* Größe der Anzeige: kleiner heißt, der Bildschirm fasst mehr. Handy und Tablet rechnen das selbst über den Viewport um, am Computer gibt es dafür Strg und Minus. */
 const ZOOM=[.5,.6,.7,.8,.9,1,1.15,1.3],TOUCH=IOS||/Android/.test(navigator.userAgent),ZMIN=Math.min(screen.width,screen.height)<600?.7:.5;
 if(!ZOOM.includes(cfg.zoom))cfg.zoom=1;
+function lensUi(){ // Lupen neben jede Sonne setzen, die Größe gilt für die ganze App
+  if(!TOUCH)return;
+  for(const sun of document.querySelectorAll('.theme:not(.lens)')){
+    let box=sun.previousElementSibling;
+    if(!box||!box.classList.contains('size')){
+      box=node('span','size');
+      for(const [d,l,x] of [[-1,'Verkleinern, mehr anzeigen',''],[1,'Vergrößern','M10.5 7.8v5.4']]){const b=node('button','theme lens');b.type='button';b.setAttribute('aria-label',l);b.innerHTML=`<svg class="i" viewBox="0 0 24 24"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.2 15.2 20 20M7.8 10.5h5.4${x}"/></svg>`;b.onclick=()=>zoomBy(d);box.append(b)}
+      sun.before(box);
+    }
+    box.children[0].disabled=cfg.zoom<=ZMIN;box.children[1].disabled=cfg.zoom===ZOOM[ZOOM.length-1];
+  }
+}
 function zoomUi(){
   if(!TOUCH)return;
   const m=document.querySelector('meta[name=viewport]'),z=cfg.zoom,set=x=>{m.content=(z===1?'width=device-width,':'')+`initial-scale=${z},minimum-scale=${z}${x},viewport-fit=cover`};
-  $('size').hidden=false;$('zout').disabled=z<=ZMIN;$('zin').disabled=z===ZOOM[ZOOM.length-1];
+  lensUi();
   set(`,maximum-scale=${z}`);clearTimeout(zoomUi.t);zoomUi.t=setTimeout(()=>set(''),400); // danach geht das Aufziehen mit zwei Fingern wieder
 }
-const zoomBy=d=>{cfg.zoom=ZOOM[Math.max(0,Math.min(ZOOM.length-1,ZOOM.indexOf(cfg.zoom)+d))];store();zoomUi();say(`Größe ${Math.round(cfg.zoom*100)} %`);setTimeout(()=>{redraw();$('look1').scrollIntoView({block:'nearest'})},450)};
-$('zout').onclick=()=>zoomBy(-1);$('zin').onclick=()=>zoomBy(1);if(cfg.zoom!==1||TOUCH)zoomUi();
+const zoomBy=d=>{cfg.zoom=ZOOM[Math.max(0,Math.min(ZOOM.length-1,ZOOM.indexOf(cfg.zoom)+d))];store();zoomUi();say(`Größe ${Math.round(cfg.zoom*100)} %`);setTimeout(()=>{redraw();if(tab==='live')$('look1').scrollIntoView({block:'nearest'})},450)};
+if(cfg.zoom!==1||TOUCH)zoomUi();
 function themeUi(){
+  lensUi();
   const hell=cfg.theme==='light';document.documentElement.dataset.theme=hell?'light':'dark';
   document.querySelector('meta[name=theme-color]').content=hell?'#dde7ea':'#17303a';
-  for(const b of document.querySelectorAll('.theme:not(#zin,#zout)')){
+  for(const b of document.querySelectorAll('.theme:not(.lens)')){
     if(!b.firstChild){b.innerHTML=SKY;b.onclick=()=>{cfg.theme=cfg.theme==='light'?'dark':'light';store();themeUi();redraw();if(tab==='rides'&&openRide!==null)rides()}}
     b.setAttribute('aria-label',hell?'Dunkle Ansicht':'Helle Ansicht');
   }
