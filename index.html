@@ -230,7 +230,7 @@ canvas{width:100%;height:150px;display:block}
   .road #segname{display:block;font-size:calc(15px*var(--t));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .road #segnext{font-size:calc(13px*var(--t))}
   .road #segleft{right:8px;font-size:calc(25px*var(--t));padding:7px 11px}
-  .road #scene:has(~#seg:not([hidden])) #bigbtn{top:auto;bottom:0}
+  body:not(.big).road #scene:has(~#seg:not([hidden])) #bigbtn{top:auto;bottom:0}
 }
 body.road #course{height:20px;margin:0 0 6px}
 body.big{overflow:hidden}
@@ -298,6 +298,22 @@ body.full{overflow:hidden}
 .full #dock .acts,.full nav{display:none!important}
 .full #msg{top:0;bottom:auto;margin:0 auto}
 .full #msg:not(.gone),.big #msg:not(.gone){pointer-events:auto}
+
+/* Bedienleiste in beiden Vollbildern: erscheint beim Tippen, bleibt in der Pause stehen */
+.ctl{display:none;gap:10px;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,1fr)}
+.ctl button{min-height:calc(56px*var(--t));font-size:calc(18px*var(--t));padding:4px 8px}
+.ctl .num{font-size:calc(26px*var(--t))}
+.full.ctlon #chart>.ctl{display:grid;order:2;width:100%;max-width:560px;justify-self:center;align-self:center}
+.full #win{min-height:calc(56px*var(--t));align-content:center;display:grid}
+.full.ctlon #win{display:none!important}
+.big.ctlon #bigvals>.ctl{display:grid;position:absolute;left:50%;bottom:calc(100% + 14px);transform:translateX(-50%);width:min(520px,calc(100% - 28px))}
+.big .ctl .num{background:var(--glass)}
+.testing .ctl [data-d]{display:none}
+.testing .ctl{grid-template-columns:1fr}
+@media(max-height:520px) and (orientation:landscape){.full.ctlon #chart>.ctl{grid-area:3/2}.ctl button{min-height:calc(46px*var(--t))}.full #win{min-height:calc(46px*var(--t))}}
+
+/* Protokoll */
+#logtext{margin:12px 0 0;max-height:300px;overflow:auto;background:var(--glass);border-radius:12px;padding:12px;font:calc(12.5px*var(--t))/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 
 /* Zeitfenster der Diagramme */
 #win{margin-bottom:14px}
@@ -511,6 +527,12 @@ body[data-tab=live] main{overflow-anchor:none}
     <p>Der Lenker besteht aus zwei Bluetooth-Geräten. Die linke Seite leitet die Tasten der rechten weiter, meist reicht also die linke. Reagiert eine Seite nicht: noch einmal auf „Zwift Ride“ tippen und den anderen Eintrag wählen. Schläft eine Seite, drück dort kurz eine Taste.</p>
     <p>Schalttasten und Hebel rechts +5 W, links −5 W. Steuerkreuz hoch und runter ±25 W. A startet und pausiert. Beim Training nach Puls ändern sie den Ziel-Puls um 1 oder 5 Schläge.</p>
   </details>
+  <details class="setup" id="logbox">
+    <summary><span>Verbindungsprotokoll</span></summary>
+    <p>Die App schreibt mit, wann sich Geräte verbinden, wann Werte ausbleiben und was sie dagegen tut. Gibt es Probleme, schick diesen Text weiter. Puls- und Leistungswerte stehen nicht darin.</p>
+    <div class="bar"><button id="logcopy" class="primary" type="button">Kopieren</button><button id="logshare" type="button">Teilen</button></div>
+    <pre id="logtext" tabindex="0" aria-label="Letzte Einträge"></pre>
+  </details>
   <div id="foot" class="setup">
     <button id="demo" class="quiet" type="button">Ohne Kickr ausprobieren</button>
     <p class="lab" id="fw"></p>
@@ -524,7 +546,7 @@ body[data-tab=live] main{overflow-anchor:none}
       <canvas id="scv" role="img" aria-label="Straße durch eine Landschaft, die Steigung folgt deinem Training"></canvas>
       <button id="bigbtn" type="button"></button>
       <div id="bigseg"><span id="bsn"></span><b id="bsl" class="num"></b></div>
-      <div id="bigvals"><div class="z"><b id="bz" class="num"></b><span id="bzl"></span></div><div class="p"><b id="bp" class="num"></b><span>Watt</span></div><div><b id="bh" class="num"></b><span>Puls</span></div><div><b id="bc" class="num"></b><span>U/min</span></div><div><b id="bt" class="num"></b><span>Zeit</span></div></div>
+      <div id="bigvals"><div class="z"><b id="bz" class="num"></b><span id="bzl"></span></div><div class="p"><b id="bp" class="num"></b><span>Watt</span></div><div><b id="bh" class="num"></b><span>Puls</span></div><div><b id="bc" class="num"></b><span>U/min</span></div><div><b id="bt" class="num"></b><span>Zeit</span></div><section class="ctl"><button type="button" class="num" data-d="-5"></button><button type="button" class="cgo primary"></button><button type="button" class="num" data-d="5"></button></section></div>
     </div>
     <div id="seg" hidden>
       <div><span id="segname"></span><small id="segnext"></small></div>
@@ -549,7 +571,7 @@ body[data-tab=live] main{overflow-anchor:none}
   </div>
   <div class="col live">
   <section class="glass live" id="stats"><div class="facts" id="more"></div></section>
-  <div class="glass live" id="chart"><button id="fullbtn" type="button"></button><div id="fullhead"><span id="fsn"></span><b id="fsl" class="num"></b></div><div id="fullvals"></div><div id="win"><span class="lab">Zeitfenster in Minuten</span><div class="tabs" id="wins"></div></div><canvas id="cv" role="img" aria-label="Verlauf der Messwerte"></canvas></div>
+  <div class="glass live" id="chart"><button id="fullbtn" type="button"></button><div id="fullhead"><span id="fsn"></span><b id="fsl" class="num"></b></div><div id="fullvals"></div><div id="win"><span class="lab">Zeitfenster in Minuten</span><div class="tabs" id="wins"></div></div><canvas id="cv" role="img" aria-label="Verlauf der Messwerte"></canvas><section class="ctl"><button type="button" class="num" data-d="-5"></button><button type="button" class="cgo primary"></button><button type="button" class="num" data-d="5"></button></section></div>
   </div>
   <div id="look1" class="live"><button id="lookbtn" class="quiet" type="button">Anzeige anpassen</button><button class="theme" type="button"></button></div>
   <section id="look" class="live" hidden></section>
@@ -593,7 +615,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=32;
+const VER=33;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -702,8 +724,48 @@ function unlink(b){ // Verbundenes erst beim zweiten Antippen trennen
   setTimeout(()=>{delete b.dataset.sure;tile(b.id,b.dataset.s);devUi()},4000);return false;
 }
 
+/* ---------- Verbindungsprotokoll: was mit den Geräten passiert, bleibt im Browser und lässt sich teilen ---------- */
+let LOG=[],logT=0;
+try{const v=JSON.parse(localStorage.getItem('protokoll'));if(Array.isArray(v))LOG=v.filter(x=>Array.isArray(x)&&Number.isFinite(x[0])&&typeof x[1]==='string').slice(-500)}catch(e){}
+const logKeep=()=>{clearTimeout(logT);logT=0;try{localStorage.setItem('protokoll',JSON.stringify(LOG))}catch(e){}};
+function note(t){
+  t=String(t).slice(0,300);const z=LOG[LOG.length-1],n=now();
+  if(z&&z[1]===t&&n-(z[3]||z[0])<600e3){z[2]=(z[2]||1)+1;z[3]=n}else{LOG.push([n,t]);if(LOG.length>500)LOG.splice(0,LOG.length-500)}
+  if(!logT)logT=setTimeout(logKeep,3000);
+  if($('logbox').open)logUi();
+}
+/* Wie dicht kommen die Werte? k: Kickr, h: Pulsgurt. Dazu 0-Watt-Aussetzer und Lenkertasten */
+const RATE={k:null,h:null};let rateAt=0,drops=0,dropOn=false,keysL=0,keysR=0,fedAt=0;
+const rateNew=()=>{RATE.k={n:0,at:0,max:0};RATE.h={n:0,at:0,max:0};drops=keysL=keysR=0};rateNew();
+function packet(k){const q=RATE[k],n=now();if(q.at)q.max=Math.max(q.max,n-q.at);q.at=n;q.n++}
+function rateNote(n){ // alle 5 Minuten Fahrt und bei jeder Pause eine Zeile
+  const min=(n-rateAt)/60e3;if(!rateAt||min<.3)return;
+  const part=(name,q,on)=>on?`${name} ${Math.round(q.n/min)} Werte/min, längste Lücke ${dec(Math.max(q.max,n-(q.at||rateAt))/1000,1)} s`:name+' nicht verbunden';
+  note(`Fahrt ${fmt(elapsed)}, letzte ${dec(min,1)} min: ${part('Kickr',RATE.k,!!trainer)}; ${part('Puls',RATE.h,belt.up)}; 0-Watt-Aussetzer ${drops}; Lenkertasten links ${keysL}, rechts ${keysR}`);
+  rateNew();rateAt=n;
+}
+const logTime=t=>{const d=new Date(t),z=v=>String(v).padStart(2,'0');return`${z(d.getDate())}.${z(d.getMonth()+1)}. ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`};
+const logLines=()=>LOG.map(([t,x,n,e])=>logTime(t)+'  '+x+(n?` (${n}×, zuletzt ${logTime(e).slice(7)})`:''));
+const logText=()=>['Kickr Ergo, Verbindungsprotokoll',`Version ${VER}, erstellt ${logTime(now())}`,navigator.userAgent,`Bildschirm ${screen.width} × ${screen.height}, Fenster ${innerWidth} × ${innerHeight}, Größe ${Math.round(cfg.zoom*100)} %`,$('fw').textContent||'Firmware noch nicht gelesen','',...logLines()].join('\n');
+function logUi(){const p=$('logtext'),end=p.scrollTop+p.clientHeight>p.scrollHeight-30;p.textContent=logLines().slice(-120).join('\n')||'Noch keine Einträge.';if(end)p.scrollTop=p.scrollHeight}
+async function logCopy(){
+  try{await navigator.clipboard.writeText(logText());say('Protokoll kopiert. Du kannst es jetzt in einen Chat einfügen.')}
+  catch(e){say('Protokoll lässt sich nicht kopieren ('+why(e)+'). Tippe lange auf den Text und kopiere ihn von Hand.',true)}
+}
+async function logShare(){
+  try{await navigator.share({title:'Verbindungsprotokoll',text:logText()})}
+  catch(e){if(e&&e.name==='AbortError')return;await logCopy()}
+}
+$('logbox').ontoggle=()=>{if($('logbox').open){$('logtext').textContent='';logUi();$('logtext').scrollTop=1e9}};
+$('logcopy').onclick=logCopy;$('logshare').onclick=logShare;$('logshare').hidden=!navigator.share;
+addEventListener('error',e=>{if(e.message)note('Programmfehler: '+e.message+' (Zeile '+e.lineno+')')});
+addEventListener('unhandledrejection',e=>note('Programmfehler: '+why(e.reason)));
+addEventListener('pagehide',()=>{note('Seite geschlossen oder verlassen');logKeep()});
+document.addEventListener('visibilitychange',()=>{note(document.hidden?'App im Hintergrund':'App wieder im Vordergrund');if(document.hidden)logKeep()});
+
 let toast=0;
 function say(t,err){ // Meldung über der unteren Leiste: Hinweise verschwinden von selbst, Fehler beim Antippen
+  if(!/^(Ziel|Größe|Protokoll|Noch nicht verb)|FTP/.test(t))note((err?'Warnung: ':'Meldung: ')+t);
   const m=$('msg');m.textContent=t;m.className=err?'err':'';clearTimeout(toast);
   if(!err)toast=setTimeout(()=>{m.className='gone'},Math.max(4000,t.length*75));
 }
@@ -744,6 +806,7 @@ async function pump(){
     try{w==='free'?await sendFree(t):await sendErg(t,w);if(t===trainer)sent=w;if(fails)say('Verbunden. Steuerung läuft wieder.');fails=0}
     catch(e){
       if(t!==trainer)continue;
+      note(`Kickr: Befehl ${w==='free'?'Leerlauf':'Widerstand'} gescheitert: ${why(e)}`);
       if(++fails>3){say('Widerstand konnte nicht gesetzt werden: '+why(e)+'. Andere Apps schließen und neu verbinden.',true);break}
       await sleep(300);
       if(t.kind==='ftms'&&e.code===5)try{await command(t,[0x00])}catch(_){}
@@ -782,8 +845,8 @@ function parsePower(dv){ // Cycling Power Measurement
 let lastP={v:0,t:0};
 function putP(v){ // der Trainer meldet manchmal 3 bis 4 s lang 0 W, obwohl weiter getreten wird: letzten Wert halten
   const n=now();
-  if(v<5&&lastP.v>20&&live.c>=50&&n-lastP.t<6500){put('p',lastP.v);return}
-  lastP={v,t:n};put('p',v);
+  if(v<5&&lastP.v>20&&live.c>=50&&n-lastP.t<6500){if(!dropOn){dropOn=true;drops++}put('p',lastP.v);return}
+  dropOn=false;lastP={v,t:n};put('p',v);
 }
 function put(k,v){live[k]=v;live['t'+k]=now()}
 let src={power:false,crank:false};
@@ -799,7 +862,7 @@ async function feed(t,again){
     for(let n=0;n<3&&!c;n++){if(n)await sleep(400);try{c=await(await g.getPrimaryService(s)).getCharacteristic(u)}catch(e){}}
     if(!c)continue;
     try{
-      if(!c.zu){c.zu=t.dev;c.addEventListener('characteristicvaluechanged',e=>{const k=t.dev.zu;k.got++;try{fn(e.target.value)}catch(x){k.bad=why(x)}})}
+      if(!c.zu){c.zu=t.dev;c.addEventListener('characteristicvaluechanged',e=>{const k=t.dev.zu;if(!k.got)note(`Kickr: erster Messwert ${dec((now()-fedAt)/1000,1)} s nach dem Anmelden`);k.got++;packet('k');try{fn(e.target.value)}catch(x){k.bad=why(x)}})}
       if(again&&c.stopNotifications)try{await limit(c.stopNotifications(),2000)}catch(e){}
       await limit(c.startNotifications(),5000);has.push(name);(t.keep=t.keep||[]).push(c);
     }catch(e){t.bad=why(e)}
@@ -819,6 +882,7 @@ function watchFeed(n){
   t.quiet=(t.quiet||0)+d;
   if(t.quiet<7000||(!run&&(t.got||feedTry)))return; // im Stand darf der Kickr schweigen
   t.quiet=0;const k=feedTry++;if(k>4)return;
+  note(`Kickr: seit 7 s kein Messwert${t.got?'':', noch keiner seit dem Verbinden'}. ${k===4?'Ich gebe auf.':k%2?'Ich verbinde neu.':'Ich melde mich neu an.'}`);
   t.mute=true;linksUi();
   if(k===4){say(`Der Kickr ist verbunden, schickt aber keine Messwerte (${t.has.length?t.has.join(' und ')+' angemeldet':'nichts zum Anmelden gefunden'}${t.bad?', '+t.bad:''}). Schließ andere Apps, zieh kurz den Netzstecker des Kickr und verbinde neu.`,true);return}
   if(k%2===0){
@@ -832,7 +896,7 @@ function watchFeed(n){
 }
 let step='';
 async function open(dev){
-  step='Verbindungsaufbau';
+  step='Verbindungsaufbau';const t0=now();
   const g=await dev.gatt.connect();
   step='Dienste lesen';
   crank=null;src={power:false,crank:false};
@@ -842,6 +906,7 @@ async function open(dev){
   const sub=async(c,fn)=>{c.addEventListener('characteristicvaluechanged',e=>fn(e.target.value));await c.startNotifications()};
   const fs=await svc(FTMS),ps=await svc(CPS);
   const fcp=await chr(fs,0x2AD9);
+  note(`Kickr: Funkverbindung nach ${dec((now()-t0)/1000,1)} s, Dienste FTMS ${fs?'ja':'nein'}, Leistung ${ps?'ja':'nein'}`);
   const setup=async(kind,cp,init)=>{
     step='Steuerung anfordern ('+(kind==='ftms'?'FTMS':'Wahoo')+')';t.kind=kind;t.cp=cp;await sub(cp,dv=>onReply(t,dv));
     for(const b of init)await command(t,b);
@@ -860,18 +925,19 @@ async function open(dev){
   step='Messwerte abonnieren';
   await readFw('kickr',g);
   await feed(t);
+  note(`Kickr: Steuerung ${t.kind==='ftms'?'FTMS':'Wahoo'}, Messwerte angemeldet: ${t.has.join(', ')||'keine'}${t.bad?' ('+t.bad+')':''}, fertig nach ${dec((now()-t0)/1000,1)} s`);fedAt=now();
   return t;
 }
 let useId=0;
 async function use(dev){
-  const id=++useId,t=await limit(open(dev),20000);
+  const id=++useId,t=await limit(open(dev),20000).catch(e=>{note(`Kickr: Verbinden gescheitert bei „${step}“: ${why(e)}`);throw e});
   if(id!==useId)throw new Error('überholt');
   trainer=t;sent=null;want=null;
   say(`Verbunden mit ${dev.name||'Trainer'} (${t.kind==='ftms'?'FTMS':'Wahoo-Protokoll'}).`);
   apply();ui();
 }
 async function onLost(){
-  const had=trainer;trainer=null;sent=null;live.p=live.c=live.v=null;
+  const had=trainer;trainer=null;sent=null;if(had&&had.kind!=='demo')note('Kickr: Verbindung getrennt'+(userClosed?' (von dir)':''));live.p=live.c=live.v=null;
   if(userClosed){if(had)say('Verbindung getrennt.');ui();return}
   if(reconnecting)return;reconnecting=true;
   const resume=run;pause();ui();if(resume)alarmTone();
@@ -922,11 +988,11 @@ $('conn').onclick=async()=>{
 function keeper(open,show,kind){
   const k={dev:null,want:false,up:false,busy:false};
   const bound=new WeakSet();
-  const drop=()=>{try{k.dev&&k.dev.gatt.disconnect()}catch(e){}};
+  const drop=()=>{try{k.dev&&k.dev.gatt.disconnect()}catch(e){}},name={puls:'Pulsgurt',ride:'Zwift Ride',ride2:'Zwift Ride 2'}[kind];
   const once=async()=>{
-    await limit(open(k.dev),12000);
+    const t0=now();await limit(open(k.dev),12000).catch(e=>{note(`${name}: Verbinden gescheitert: ${why(e)}`);throw e});
     if(k.dev.gatt.connected===false)throw new Error('gleich wieder getrennt');
-    k.up=true;show(k);
+    k.up=true;note(`${name}: verbunden nach ${dec((now()-t0)/1000,1)} s${k.half&&k.half.side?', Seite '+k.half.side:''}`);show(k);
   };
   async function chase(){
     if(k.busy)return;k.busy=true;let locked=0;
@@ -940,7 +1006,7 @@ function keeper(open,show,kind){
     }
     k.busy=false;show(k);recallUi();
   }
-  k.lost=()=>{if(!k.up)return;k.up=false;show(k);if(k.want)chase()};
+  k.lost=()=>{if(!k.up)return;k.up=false;note(name+': Verbindung getrennt');show(k);if(k.want)chase()};
   k.link=async d=>{
     k.want=false;if(k.dev&&k.dev!==d)drop();
     k.dev=d;k.want=true;k.up=false;k.busy=true;
@@ -950,7 +1016,7 @@ function keeper(open,show,kind){
     catch(e){k.want=false;drop();throw e}
     finally{k.busy=false;show(k);recallUi()}
   };
-  k.stop=()=>{k.want=false;k.up=false;drop();show(k);recallUi()};
+  k.stop=()=>{if(k.want)note(name+': von dir getrennt');k.want=false;k.up=false;drop();show(k);recallUi()};
   return k;
 }
 setInterval(()=>{for(const k of [belt,zr,zr2])if(k.up&&k.dev.gatt.connected===false)k.lost()},3000); // falls der Browser das Ereignis verschluckt
@@ -960,9 +1026,10 @@ const belt=keeper(async d=>{
   const c=await(await(await d.gatt.connect()).getPrimaryService(0x180D)).getCharacteristic(0x2A37);
   if(!c.zu){c.zu=d;c.addEventListener('characteristicvaluechanged',e=>{
     const v=e.target.value;if(live.h==null)hrBack();
-    beltGot++;put('h',v.getUint8(0)&1?v.getUint16(1,true):v.getUint8(1));
+    if(!belt.first){belt.first=true;note('Pulsgurt: erster Wert')}
+    beltGot++;packet('h');put('h',v.getUint8(0)&1?v.getUint16(1,true):v.getUint8(1));
   })}
-  belt.c=c;belt.quiet=0;await c.startNotifications();
+  belt.c=c;belt.quiet=0;belt.first=false;await c.startNotifications();
 },()=>{devUi();linksUi()},'puls');
 let beltGot=0,beltTry=0,hrWish=0; // hrWish: Start gewünscht, es fehlt nur noch der Puls
 const hrAsk=['Der Pulsgurt ist verbunden, sendet aber gerade nichts. Ich melde mich neu an und starte, sobald der Puls da ist.','Für das Training nach Puls bitte zuerst den Pulsgurt verbinden und anlegen.'];
@@ -980,6 +1047,7 @@ function watchBelt(n){
   if(beltGot!==belt.seen){belt.seen=beltGot;belt.quiet=0;beltTry=0;return}
   belt.quiet=(belt.quiet||0)+d;if(belt.quiet<7000)return;
   belt.quiet=0;const k=beltTry++,c=belt.c,v=belt.dev;if(k>5)return; // nicht angelegt: irgendwann Ruhe geben
+  note('Pulsgurt: seit 7 s kein Wert. '+(k%2?'Ich verbinde neu.':'Ich melde mich neu an.'));
   if(k%2===0){
     belt.wait=true;(async()=>{try{if(c.stopNotifications)await limit(c.stopNotifications(),2000)}catch(e){}try{await limit(c.startNotifications(),4000)}catch(e){}belt.wait=false})();
   }else{
@@ -1022,6 +1090,7 @@ function zrParse(dv,held){ // liefert die gerade gedrückten Aktionen oder null
   for(const k in ZR_KEYS)if((~map&ZR_KEYS[k])!==0)on.add(k);
   if((pad[1]||0)>=(held.has('p5')?20:40))on.add('p5');
   if((pad[0]||0)>=(held.has('m5')?20:40))on.add('m5');
+  on.right=(~map&0xff0f0)!==0||(pad[1]||0)>=40;
   const ch=Object.keys(pad).length;on.side=ch>2||pad[0]||~map&0x70f?'links':ch===2?'rechts':'';
   return on;
 }
@@ -1039,11 +1108,12 @@ function zrHalf(kind){
   const data=dv=>{
     const on=zrParse(dv,h.held);if(!on)return;
     if(on.side&&on.side!==h.side&&h.side!=='links'){ // links meldet vier Hebelkanäle und eigene Tasten, rechts nur zwei Kanäle
-      h.side=on.side;remember(kind,k.dev,h.side);devUi();linksUi();
+      h.side=on.side;note(`Zwift Ride: ${kind==='ride'?'erstes':'zweites'} Gerät ist die Seite ${h.side}`);remember(kind,k.dev,h.side);devUi();linksUi();
       if(h.side==='rechts'&&!recalling&&!ZRS.some(k=>k.half!==h&&k.want))say('Nur die rechte Lenkerseite ist verbunden. Drück links eine Taste, tippe unter „Training“ auf „Zwift Ride“ und wähle den zweiten Eintrag.',true);
     }
     const fresh=[...on].filter(k=>!h.held.has(k));h.held=on;
     for(const k of fresh)zrFire(k,h);
+    if(fresh.length)on.right?keysR++:keysL++;
   };
   const k=keeper(async d=>{
     h.held=new Set();const o=known(kind);h.side=o&&o.id===d.id&&o.side||'';
@@ -1099,6 +1169,7 @@ function goUi(){
   const wait=!trainer&&(recalling||reconnecting),link=wait?'Suche Geräte …':byMemory()?'Alle verbinden':'Kickr verbinden';
   $('go2').disabled=wait&&!elapsed;txt('go2',run?'Zur laufenden Fahrt':elapsed?'Zur angehaltenen Fahrt':!trainer?link:cfg.mode==='test'?'FTP-Test starten':'Training starten');
   $('go').disabled=wait;txt('go',!trainer?link:run?testing()?'Test beenden':'Pause':elapsed?'Weiter':'Start');
+  for(const b of document.querySelectorAll('.cgo')){txt(b,$('go').textContent);b.disabled=wait}document.body.classList.toggle('testing',cfg.mode==='test');
 }
 async function seen(d){ // Chrome verlangt vor dem Verbinden ein Lebenszeichen des Geräts
   if(typeof d.watchAdvertisements!=='function')return;
@@ -1366,10 +1437,10 @@ function start(auto){
   if(elapsed===0){warmOn=cfg.mode==='hr'&&cfg.hrWarm>0;durDone=false;const p=activePlan();rideName=cfg.mode==='test'?'FTP-Test':p?p.n:''}
   if(isPlan()&&elapsed===0){segs=plan();segI=0;segT=0;offset=0;if(!segs.length){say('Bitte mindestens einen Abschnitt mit Minuten eintragen.',true);return}usedPlan=true;laps=[[segs[0].n,0]]}
   if($('msg').className==='err')say('Fahrt läuft.');
-  run=true;armed=0;moving=0;still=null;last=now();low=false;lowAt=0;wake();apply();ui();
+  run=true;armed=0;moving=0;still=null;last=now();note(`Fahrt ${elapsed?'geht weiter bei '+fmt(elapsed):'gestartet'} (${{manual:'Watt',hr:'Puls',interval:'Intervalle',custom:'eigenes Training',test:'FTP-Test'}[cfg.mode]||cfg.mode})`);rateNew();rateAt=last;low=false;lowAt=0;wake();apply();ui();
   if(auto!==true&&tab!=='live')showTab('live');
 }
-function pause(auto){if(!run)return;run=false;if(auto!==true)armed=0;keep(true);low=false;if(lock&&!armed)lock.release().catch(()=>{});apply();ui()}
+function pause(auto){if(!run)return;rateNote(now());rateAt=0;run=false;note(`Fahrt angehalten bei ${fmt(elapsed)}${auto===true?' (automatisch)':''}`);if(auto!==true)armed=0;keep(true);low=false;if(lock&&!armed)lock.release().catch(()=>{});apply();ui()}
 const toggle=()=>testing()&&run?endTest():run?pause():start(); // im Test beendet die Taste die Stufen und wechselt zum Ausfahren
 $('go').onclick=()=>trainer?toggle():linkUp();
 function nextSeg(over=0){
@@ -1391,6 +1462,8 @@ $('reset').onclick=()=>{
 function tick(){ // läuft per Timer und bei jedem Messwert, damit es auch im Hintergrund weitergeht
   const n=now();
   for(const k of ['p','c','h'])if(live[k]!=null&&n-live['t'+k]>5000)live[k]=null;
+  if(tick.n&&n-tick.n>3000&&(run||trainer))note(`App stand ${Math.round((n-tick.n)/1000)} s still${document.hidden?' (im Hintergrund)':''}`);tick.n=n;
+  if(run&&n-rateAt>300e3)rateNote(n);
   watchFeed(n);watchBelt(n);
   if(armed&&!run)watchMove(n);
   if(run&&!watchStill(n)){
@@ -1526,7 +1599,7 @@ const WAIT='Pause, tritt los zum Weiterfahren';
 function draw(){
   txt(navLive,run&&tab!=='live'?`Live ${fmt(Math.floor(elapsed))}`:'Live');
   if(tab!=='live')return;
-  $('fullbtn').hidden=rec.length<2&&!fullOn;if(fullOn)fullDraw();else sceneUi();
+  $('fullbtn').hidden=rec.length<2&&!fullOn;if(fullOn)fullDraw();else sceneUi();ctlUi();
   chart();
   if(run)linksUi();
   const h=hrMode(),w=target(),up=d=>(d>0?'+':'−')+Math.abs(d),ist=watts(3);
@@ -1737,15 +1810,20 @@ function sceneUi(){ // viermal je Sekunde aus draw(): stößt das Bild an, wenn 
   const h=hrMode();txt('bz',h?Math.round(goal()):target());txt('bzl',h?'Ziel-Puls':'Ziel');txt('bp',watts(3)??'–');txt('bh',live.h||'–');txt('bc',live.c==null?'–':Math.round(live.c));txt('bt',fmt(Math.floor(elapsed)));
   const seg=!$('seg').hidden;txt('bsn',armed?WAIT:!run&&elapsed>0?'Pause':seg?$('segname').textContent:'');txt('bsl',seg&&run?$('segleft').textContent:'');
 }
+let ctlTill=0,bumpAt=0; // bis wann die Bedienleiste sichtbar bleibt; wann zuletzt am Ziel gedreht wurde
+function ctlUi(){document.body.classList.toggle('ctlon',(fullOn||scn.big)&&!!trainer&&(!run||now()<ctlTill))}
+const ctlTap=()=>{ctlTill=run&&now()<ctlTill?0:now()+6000;ctlUi()};
+for(const b of document.querySelectorAll('.cgo'))b.onclick=()=>{ctlTill=now()+3000;$('go').onclick()};
+for(const c of document.querySelectorAll('.ctl'))c.addEventListener('click',()=>{ctlTill=Math.max(ctlTill,now()+6000)});
 function bigUi(on){
   if(scn.big===on&&$('bigbtn').firstChild)return;
   scn.big=on;scn.key='';document.body.classList.toggle('big',on);const b=$('bigbtn');
   b.setAttribute('aria-label',on?'Großes Bild schließen':'Strecke groß anzeigen');
   b.innerHTML=`<svg class="i" viewBox="0 0 24 24"><path d="${on?'M6 6l12 12M18 6L6 18':'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7'}"/></svg>`;
-  if(on)draw();
+  if(on){ctlTill=now()+4000;draw()}ctlUi();
 }
-bigUi(false);
-$('bigbtn').onclick=()=>bigUi(!scn.big);$('scv').onclick=()=>{if(!scn.big)bigUi(true)};
+setTimeout(()=>bigUi(false));
+$('bigbtn').onclick=()=>bigUi(!scn.big);$('scene').addEventListener('click',e=>{if(e.target.closest('button'))return;if(scn.big)ctlTap();else if(e.target===$('scv'))bigUi(true)});
 addEventListener('keydown',e=>{if(e.key==='Escape'){bigUi(false);fullUi(false)}});
 if(window.IntersectionObserver)new IntersectionObserver(l=>{scn.vis=l[l.length-1].isIntersecting}).observe($('scv'));
 
@@ -1853,7 +1931,7 @@ function fullUi(on){
   fullOn=on;if(on)bigUi(false);document.body.classList.toggle('full',on);
   const b=$('fullbtn');b.setAttribute('aria-label',on?'Vollbild schließen':'Diagramme im Vollbild anzeigen');
   b.innerHTML=`<svg class="i" viewBox="0 0 24 24"><path d="${on?ICON.shut:ICON.open}"/></svg>`;
-  redraw();
+  if(on)ctlTill=now()+4000;ctlUi();redraw();
 }
 function fullDraw(){
   const key=cfg.fields.join();
@@ -1861,7 +1939,7 @@ function fullDraw(){
     fullKey=key;$('fullvals').innerHTML='';
     fullCells=cfg.fields.map(k=>{const e=node('div',['o','p','w10','w30'].includes(k)?'p':''),b=node('b');e.append(b,node('span','lab',FIELD[k][1]));$('fullvals').append(e);return[k,b]});
   }
-  const s=stats(),l=s.n?loadOf(s.np,s.n,cfg.ftp):null,seg=!$('seg').hidden;
+  const s=stats(),l=s.n?loadOf(s.np,s.n,cfg.ftp):null,seg=!$('seg').hidden&&now()-bumpAt>3000; // nach dem Verstellen kurz das neue Ziel zeigen
   for(const [k,b] of fullCells){const v=String(FIELD[k][2](s,l)??'–');txt(b,v);b.classList.toggle('long',v.length>5)}
   txt('fsn',armed?WAIT:hr.alarm&&run&&hrMode()?hr.alarm:!run&&elapsed>0?'Pause':seg?$('segname').textContent:hrMode()?'Ziel-Puls':'Ziel in Watt');
   txt('fsl',armed||(!run&&elapsed>0)?'':seg?$('segleft').textContent:hrMode()?Math.round(goal()):target());
@@ -2028,6 +2106,7 @@ function reportHtml(rec,usedPlan,ftp,el,di,laps=[]){
   return h;
 }
 function bumped(){ // neuen Wert dort zeigen, wo man gerade ist
+  bumpAt=now();
   if(tab==='live'){draw();return}
   if(tab==='drive'){if(!isPlan())$('wattin').value=cfg.watt;ui()}
   if(tab==='rides'||isPlan())say(hrMode()?`Ziel-Puls ${Math.round(goal())}`:`Ziel ${target()} Watt`+(isPlan()&&offset?`, ${offset>0?'+':'−'}${Math.abs(offset)} zum Plan`:''));
@@ -2676,7 +2755,7 @@ addEventListener('beforeunload',e=>{if(!saved)e.preventDefault()});
 addEventListener('resize',()=>tab==='rides'?openRide!==null&&rides():redraw());
 for(const m of WIN){const b=node('button','',m||'Alles');b.type='button';b.setAttribute('aria-label',m?`Letzte ${m} Minuten`:'Ganze Fahrt');b.onclick=()=>{cfg.win=m;store();winUi();draw()};$('wins').append(b)}
 winUi();
-fullUi(false);$('fullbtn').onclick=()=>fullUi(!fullOn);$('cv').onclick=()=>{if(!fullOn&&rec.length>1)fullUi(true)};
+fullUi(false);$('fullbtn').onclick=()=>fullUi(!fullOn);$('chart').addEventListener('click',e=>{if(e.target.closest('button'))return;if(fullOn)ctlTap();else if(e.target===$('cv')&&rec.length>1)fullUi(true)});
 /* Hell und dunkel. Die Taste zeigt, wohin sie umschaltet. */
 const SKY='<svg class="i sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg><svg class="i moon" viewBox="0 0 24 24"><path d="M19.5 14.5A8 8 0 0 1 9.5 4.5a8 8 0 1 0 10 10Z"/></svg>';
 /* Größe der Anzeige: kleiner heißt, der Bildschirm fasst mehr. Handy und Tablet rechnen das selbst über den Viewport um, am Computer gibt es dafür Strg und Minus. */
@@ -2732,6 +2811,7 @@ function home(){
 }
 addEventListener('hashchange',()=>{if(location.hash==='#start'){home();if(run||elapsed)showTab('live')}else importLink()});
 async function boot(){
+  note(`Seite geladen, Version ${VER}, Geräte merken ${canRecall()?'ja':'nein'}`);
   const o=openEnd();
   if(o&&o.go&&now()-(o.t0+o.r[o.r.length-1][0]*1000)<5*60e3){ // die Seite wurde mitten in der Fahrt neu geladen
     if(await otherTab()){elsewhere=true;ui();say('Deine Fahrt läuft schon in einem anderen Tab. Schließ diesen Tab und wechsle dorthin.',true);return}

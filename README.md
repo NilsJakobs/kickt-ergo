@@ -34,3 +34,7 @@ Der Zwift Ride besteht aus zwei Bluetooth-Geräten. Die linke Seite leitet die T
 Kommen vom Kickr oder vom Pulsgurt trotz Verbindung keine Werte, meldet sich die App nach 7 Sekunden neu an und verbindet notfalls neu.
 
 Die Diagramme lassen sich in der Live-Ansicht im Vollbild anzeigen, zusammen mit den unter „Anzeige anpassen“ gewählten Werten. Beim Verkleinern der Anzeige schrumpft die Schrift weniger als der Rest, damit sie lesbar bleibt.
+
+Das Verbindungsprotokoll im Tab „Training“ hält fest, wann sich Geräte verbinden, wann Werte ausbleiben und was die App dagegen tut. Es bleibt im Browser (höchstens 500 Zeilen) und lässt sich kopieren oder teilen.
+
+In den Vollbildern erscheint beim Tippen eine Leiste mit Minus, Pause und Plus.
