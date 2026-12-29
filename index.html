@@ -593,7 +593,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=31;
+const VER=32;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -1889,15 +1889,15 @@ function plot(c,d,run,full){ // full: Höhe kommt vom Bildschirm statt 150 je Di
   const g=c.getContext('2d'),F='px system-ui,-apple-system,sans-serif',css=getComputedStyle(document.documentElement),v=k=>css.getPropertyValue('--'+k).trim(),TXT=v('text'),DIM=v('dim'),SOLL=v('soll'),IST=v('ist'),TF=v('tf'),GLASS=v('glass'),GRID=v('grid'),ZX=[0,1,2,3,4].map(i=>v('z'+i));
   g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,W,H);
   if(!rows){g.font='14'+F;g.fillStyle=DIM;g.textAlign='center';g.fillText(d.length<2?'Hier erscheint der Verlauf deiner Fahrt':'Noch keine Messwerte dafür',W/2,H/2+4);return}
-  const L=32*S,R=W-6,e0=d[0].e,span=Math.max(d[d.length-1].e-e0,run?60:1),X=i=>L+(d[i].e-e0)/span*(R-L);
+  const L=36*S,R=W-6,e0=d[0].e,span=Math.max(d[d.length-1].e-e0,run?60:1),X=i=>L+(d[i].e-e0)/span*(R-L);
   const gap=Math.max(10,span/500*4),cut=i=>i>0&&d[i].e-d[i-1].e>gap;
   const panel=(title,keys,top,bottom,lo,hi,ticks)=>{ // Titel links, Legende rechts, Skala
     const Y=v=>bottom-(v-lo)/(hi-lo)*(bottom-top);let x=W;
-    g.textAlign='left';g.font=`600 ${14*S}`+F;g.fillStyle=TXT;g.fillText(title,0,top-16*S);
-    g.font=12*S+F;g.fillStyle=DIM;
+    g.textAlign='left';g.font=`600 ${15*S}`+F;g.fillStyle=TXT;g.fillText(title,0,top-16*S);
+    g.font=14*S+F;g.fillStyle=DIM;
     for(const [t,col,dash] of keys){x-=g.measureText(t).width;g.fillText(t,x,top-16*S);x-=22;g.strokeStyle=col;g.lineWidth=2.5;g.setLineDash(dash||[]);g.beginPath();g.moveTo(x,top-20*S);g.lineTo(x+16,top-20*S);g.stroke();x-=12}
     g.setLineDash([]);g.strokeStyle=GRID;g.lineWidth=1;
-    for(const v of ticks){const y=Math.round(Y(v))+.5;g.beginPath();g.moveTo(L,y);g.lineTo(W,y);g.stroke();g.fillText(v,0,y+4)}
+    for(const v of ticks){const y=Math.round(Y(v))+.5;g.beginPath();g.moveTo(L,y);g.lineTo(W,y);g.stroke();g.fillText(v,0,y+5*S)}
     return Y;
   };
   const line=(k,Y,col,w,dash,base)=>{ // base: Fläche unter der Linie leicht füllen
@@ -1942,7 +1942,7 @@ function plot(c,d,run,full){ // full: Höhe kommt vom Bildschirm statt 150 je Di
     }
     end();g.lineCap='butt';g.lineJoin='miter';if(last.h)now(last.h,Yh,ZX[zoneOf(last.h)]);
   }
-  g.font=12*S+F;g.fillStyle=DIM;g.textAlign='left';g.fillText(fmt(d[0].e),L,H-6);
+  g.font=14*S+F;g.fillStyle=DIM;g.textAlign='left';g.fillText(fmt(d[0].e),L,H-6);
   if(!run||span>60){g.textAlign='right';g.fillText(fmt(last.e),W,H-6)}
   g.textAlign='left';
 }
