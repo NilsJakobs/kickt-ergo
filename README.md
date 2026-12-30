@@ -68,3 +68,5 @@ Die Streckenauswahl lässt sich nach Kilometern und Höhenmetern filtern: immer 
 Karte: Unter dem Höhenprofil zeigt die App, wo die gewählte Strecke entlangführt. Die Kartenkacheln kommen von OpenStreetMap (© OpenStreetMap-Mitwirkende), geladen wird nur der sichtbare Ausschnitt. OpenStreetMap erfährt dabei, welche Gegend angezeigt wird. In der Strava-Liste öffnet ein Tipp auf das kleine Bild die Karte schon vor dem Laden.
 
 Automatisches Schalten lässt sich auch während der Fahrt im Tab „Live“ und in der Bedienleiste der Vollbilder umschalten.
+
+3D-Landschaft (Versuch, ab Version 41): Auf einer echten Strecke zeigt der Tab „Live“ auf Wunsch die Umgebung in 3D, mit Gelände, Wald, Wasser und Häusern aus freien Daten. Einschalten über „3D“ im Streckenbild oder im Tab „Training“ unter „Strecke“; ab Werk ist sie aus. Bei Ruckeln wird das Bild gröber, bei Fehlern erscheint wieder das gezeichnete Bild. Aufzeichnung und Kickr-Steuerung hängen nicht davon ab. Aufbau, Datenquellen und Lizenzen stehen in [welt/README.md](welt/README.md). Zurück zum Stand davor: Commit `a8c0f08` (Version 40).

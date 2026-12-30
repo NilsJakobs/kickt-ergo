@@ -239,6 +239,10 @@ canvas{width:100%;height:150px;display:block}
 #scv{height:100%}
 #bigbtn{position:absolute;right:0;top:0;width:calc(52px*var(--t));min-height:calc(52px*var(--t));padding:0;background:none;display:grid;place-items:center;color:#fff}
 #bigbtn svg{width:calc(36px*var(--t));height:calc(36px*var(--t));padding:7px;border-radius:50%;background:rgb(16 36 44/.72)}
+#sc3{position:absolute;pointer-events:none}
+#d3btn{position:absolute;left:8px;bottom:8px;min-width:calc(44px*var(--t));min-height:calc(36px*var(--t));padding:2px 10px;border-radius:18px;background:rgb(16 36 44/.78);color:#fff;font-size:calc(14px*var(--t));font-weight:700}
+#d3btn[aria-pressed=true]{background:var(--soll);color:#1d1a10}
+#d3src{position:absolute;left:calc(12px + 50px*var(--t));right:calc(48px*var(--t));margin:auto;width:fit-content;bottom:0;text-align:center;font-size:9px;line-height:1.25;color:#fff;background:rgb(16 36 44/.6);padding:1px 6px;border-radius:5px 5px 0 0;text-decoration:none}
 #bigseg,#bigvals{display:none}
 #hud{position:relative}
 @media(orientation:portrait),(min-height:521px){
@@ -255,6 +259,8 @@ body.big{overflow:hidden}
 .big #scene{position:fixed;inset:0;z-index:5;height:auto;margin:0;border-radius:0}
 .big #bigbtn{right:calc(6px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top))}
 .big #bigbtn svg{width:44px;height:44px;padding:9px}
+.big #d3btn{left:auto;right:calc(12px + env(safe-area-inset-right));bottom:auto;top:calc(66px + env(safe-area-inset-top));min-height:44px}
+.big #d3src{left:calc(6px + env(safe-area-inset-left));right:auto;margin:0;bottom:auto;font-size:10px;line-height:14px;border-radius:5px}
 .big #bigseg{display:flex;align-items:baseline;gap:12px;position:absolute;left:calc(14px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));max-width:calc(100% - 90px);padding:6px 14px;border-radius:14px;background:var(--glass);font-weight:600}
 .big #bigseg:has(#bsn:empty){display:none}
 #bsl{font-size:calc(22px*var(--t))}
@@ -545,9 +551,10 @@ body[data-tab=live] main{overflow-anchor:none}
       <div class="bar"><button type="button" id="roadd">GPX-Datei laden</button><button type="button" id="rostrava">Aus Strava wählen</button></div>
       <section id="stbox" class="glass" hidden></section>
       <input type="file" id="rofile" multiple hidden>
-      <p class="lab" id="rohelp">Geht mit GPX-Dateien aus Komoot, Strava, Garmin und anderen, geplant oder gefahren. Aus Strava kannst du deine Ausfahrten auch direkt wählen. Halte an Ampeln werden herausgerechnet. Der Verlauf bleibt auf deinem Gerät, bis du eine Fahrt mit Karte weitergibst. Für das Kartenbild fragt die App den gezeigten Ausschnitt bei OpenStreetMap ab.</p>
+      <p class="lab" id="rohelp">Geht mit GPX-Dateien aus Komoot, Strava, Garmin und anderen, geplant oder gefahren. Aus Strava kannst du deine Ausfahrten auch direkt wählen. Halte an Ampeln werden herausgerechnet. Der Verlauf bleibt auf deinem Gerät, bis du eine Fahrt mit Karte weitergibst. Für das Kartenbild fragt die App den gezeigten Ausschnitt bei OpenStreetMap ab, für die 3D-Landschaft die Umgebung der Strecke bei OpenFreeMap und Amazon. Höhen: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a>, unter anderem Copernicus EU-DEM.</p>
       <div id="rofoe" hidden><p class="lab">Vergleichen mit</p><div class="tabs" id="foes"></div></div>
       <div class="group">
+        <label class="check"><span>3D-Landschaft (Versuch)<small>Zeigt in „Live“ echtes Gelände, Wald, Wasser und Häuser an deiner Strecke. Braucht Internet, etwas Datenvolumen und mehr Akku.</small></span><input type="checkbox" id="d3"></label>
         <label class="check"><span>Nach Puls fahren<small>Die App hält deinen Ziel-Puls. Die Steigung ändert dann nur dein Tempo, nicht die Watt.</small></span><input type="checkbox" id="rohr"></label>
         <label class="check" id="autogl"><span>Automatisch schalten<small>Hält dich bei etwa 85 U/min. Aus: Du schaltest selbst mit + und − oder am Zwift Ride.</small></span><input type="checkbox" id="autog"></label>
         <label class="one"><span>Dein Gewicht<small>in kg, bestimmt das Tempo am Berg</small></span><input type="number" id="kg" min="35" max="180" inputmode="numeric"></label>
@@ -624,7 +631,10 @@ body[data-tab=live] main{overflow-anchor:none}
   <section id="hud" class="glass live">
     <div id="scene" hidden>
       <canvas id="scv" role="img" aria-label="Straße durch eine Landschaft, die Steigung folgt deinem Training"></canvas>
+      <canvas id="sc3" hidden aria-hidden="true"></canvas>
       <button id="bigbtn" type="button"></button>
+      <button id="d3btn" type="button" hidden></button>
+      <a id="d3src" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" hidden>OpenFreeMap © OpenMapTiles Data from OpenStreetMap</a>
       <div id="bigseg"><span id="bsn"></span><b id="bsl" class="num"></b></div>
       <div id="bigvals"><div class="z"><b id="bz" class="num"></b><span id="bzl"></span></div><div class="p"><b id="bp" class="num"></b><span>Watt</span></div><div><b id="bh" class="num"></b><span>Puls</span></div><div><b id="bc" class="num"></b><span>U/min</span></div><div><b id="bt" class="num"></b><span>Zeit</span></div><section class="ctl"><button type="button" class="num" data-d="-5"></button><button type="button" class="cgo primary"></button><button type="button" class="num" data-d="5"></button><button type="button" class="gauto" hidden></button></section></div>
     </div>
@@ -696,7 +706,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=40;
+const VER=41;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -760,7 +770,7 @@ const limit=(p,ms)=>{let t;return Promise.race([p,new Promise((_,no)=>t=setTimeo
 const fmt=s=>{s=Math.max(0,Math.round(s));const h=s/3600|0,m=(s%3600)/60|0,x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
 
 /* ---------- Einstellungen ---------- */
-const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,adapt:true,kg:75,autog:true,roHr:false,route:'',foe:'last',blocks:[],fields:null,charts:null,win:10,theme:'dark',auto:true,zoom:1,scene:!matchMedia('(prefers-reduced-motion:reduce)').matches};
+const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,adapt:true,kg:75,autog:true,roHr:false,d3:false,route:'',foe:'last',blocks:[],fields:null,charts:null,win:10,theme:'dark',auto:true,zoom:1,scene:!matchMedia('(prefers-reduced-motion:reduce)').matches};
 let cfg={...DEF};
 try{cfg={...DEF,...JSON.parse(localStorage.getItem('kickr-ergo')||'{}')}}catch(e){}
 const store=()=>{try{localStorage.setItem('kickr-ergo',JSON.stringify(cfg))}catch(e){}};
@@ -1834,10 +1844,10 @@ function routeSvg(R,cls='prof'){ // Höhenprofil, steile Stellen in den Farben d
 function roadTime(R,p){let t=0,v=5;for(let d=0;d<R.len;d+=100){const e=Math.min(100,R.len-d);v=Math.min(17,roadV(p,(hAt(R,d+e)-hAt(R,d))/e));t+=e/Math.max(.8,v)}return Math.round(t/60)*60} // bergab höchstens 60 km/h
 const hhmm=s=>{const m=Math.round(s/60);return m<60?`${m} Minuten`:`${Math.floor(m/60)}:${String(m%60).padStart(2,'0')} Stunden`};
 function routeUi(){
-  const l=routes(),k=[l.map(x=>x.id+x.n+Object.keys(x.g)).join(),cfg.route,cfg.foe,roEdit,cfg.kg,cfg.autog,cfg.roHr,roF.d,roF.h].join('|');if(k===roKey)return;roKey=k;
+  const l=routes(),k=[l.map(x=>x.id+x.n+Object.keys(x.g)).join(),cfg.route,cfg.foe,roEdit,cfg.kg,cfg.autog,cfg.roHr,cfg.d3,roF.d,roF.h].join('|');if(k===roKey)return;roKey=k;
   if(!routeById(cfg.route)&&l.length){cfg.route=l[0].id;store()}
   const many=l.length>=6;if(many&&!roFlt){roFlt=filterUi(roF,routeUi);$('rolist').before(roFlt)}if(roFlt){if(!many&&filtered(roF))roFlt.clear();roFlt.hidden=!many}
-  const el=$('rolist'),show=l.filter(x=>fits(roF,x.len/1000,climb(x)));el.innerHTML='';if(!show.length&&l.length)el.append(node('p','lab','Keine gespeicherte Strecke passt zum Filter.'));$('rohelp').hidden=l.length>0&&!roEdit;$('autog').checked=cfg.autog;$('rohr').checked=cfg.roHr;$('autogl').hidden=cfg.roHr;if(document.activeElement!==$('kg'))$('kg').value=cfg.kg;
+  const el=$('rolist'),show=l.filter(x=>fits(roF,x.len/1000,climb(x)));el.innerHTML='';if(!show.length&&l.length)el.append(node('p','lab','Keine gespeicherte Strecke passt zum Filter.'));$('rohelp').hidden=l.length>0&&!roEdit;$('autog').checked=cfg.autog;$('d3').checked=cfg.d3;$('rohr').checked=cfg.roHr;$('autogl').hidden=cfg.roHr;if(document.activeElement!==$('kg'))$('kg').value=cfg.kg;
   for(const R of show){
     const b=node('button','ro'),i=node('i');b.type='button';b.setAttribute('aria-pressed',R.id===cfg.route);i.innerHTML=routeSvg(R);
     b.append(i,node('b','',R.n),node('span','lab',`${kmT(R.len)} km, ${climb(R)} Höhenmeter`));b.onclick=()=>{cfg.route=R.id;if(!R.g[cfg.foe])cfg.foe=['last','best','file'].find(k=>R.g[k])||'last';store();ui()};
@@ -2340,12 +2350,53 @@ function rider(g,u,ph){ // von hinten, Maße in m, Beine drehen mit der echten T
   g.fillStyle='#c98f6b';g.fillRect((-.05+sw)*u,-1.5*u,.1*u,.1*u);
   g.fillStyle='#f4f7f7';g.beginPath();g.ellipse(sw*u,-1.57*u,.115*u,.135*u,0,0,7);g.fill();line(.02,'#7b8d95',-.045+sw,1.52,-.045+sw,1.65);line(.02,'#7b8d95',.045+sw,1.52,.045+sw,1.65);
 }
+/* ---------- 3D-Landschaft ----------
+   Steckt in welt.js und wird erst geladen, wenn sie eingeschaltet ist. Bis sie bereit ist und wenn etwas schiefgeht, bleibt das gezeichnete Bild.
+   Kommt das Gerät nicht nach, wird sie stufenweise gröber und schaltet sich zuletzt ab: Die Verbindung zum Kickr geht vor. */
+const w3={W:null,R:null,busy:false,off:'',tries:0,slow:0,crawl:0,at:0,shown:false,w:0,h:0};
+const has3=()=>onRoad()&&!!road.r&&!!road.r.c;
+function close3(){if(w3.W)try{w3.W.dispose()}catch(e){}w3.W=null;w3.R=null;if(w3.shown||!$('sc3').hidden){w3.shown=false;$('sc3').hidden=true;const n=$('sc3').cloneNode();$('sc3').replaceWith(n)}} // neue Leinwand, die alte ist an die beendete Grafik gebunden
+function off3(t){close3();w3.off=t;note('3D-Landschaft aus: '+t);say(`${t} Du siehst wieder das gezeichnete Bild.`);scn.key=''}
+async function open3(R){
+  w3.busy=true;w3.R=R;
+  try{
+    const M=await limit(import('./welt.js?v='+VER),30000);if(w3.R!==R||!cfg.d3)return;
+    const names=[[0,'Start'],[R.len,'Ziel']];for(let d=5000;d<R.len-1500;d+=5000)names.push([d,d/1000+' km']);
+    const cv=$('sc3');cv.hidden=false;cv.style.visibility='hidden';fit3();const W=await limit(M.openWorld({canvas:cv,line:readLine(R.c),step:R.st,len:R.len,names,dusk:late()}),30000);
+    if(w3.R!==R||!cfg.d3){W.dispose();return}
+    cv.addEventListener('webglcontextlost',e=>{e.preventDefault();if(w3.W===W)off3('Die Grafik ist ausgefallen.')});w3.W=W;w3.slow=w3.crawl=0;w3.at=now();w3.w=0;note('3D-Landschaft geladen');
+  }catch(e){if(w3.R===R){w3.tries++;if(w3.tries<2){w3.R=null;w3.retry=now()+5000}else off3(navigator.onLine===false?'Ohne Internet gibt es keine 3D-Landschaft.':'Die 3D-Landschaft ließ sich nicht laden.');note('3D: '+why(e))}}
+  finally{w3.busy=false}
+}
+function fit3(){const a=$('scv'),b=$('sc3').style,w=a.clientWidth,h=a.clientHeight-(scn.big?$('bigvals').offsetHeight:0);b.left=a.offsetLeft+'px';b.top=a.offsetTop+'px';b.width=w+'px';b.height=h+'px';$('d3src').style.top=scn.big?a.offsetTop+h-20+'px':'';return[w,h]} // im großen Bild endet die Landschaft über den Werten
+const late=()=>{const h=new Date().getHours();return h>=20||h<6}; // abends Abendstimmung
+function scene3(dt,gap){ // true: Bild ist gezeichnet
+  if(!cfg.d3||w3.off||!has3()){if(w3.W||w3.R)close3();return false}
+  if(w3.R&&w3.R.id!==road.r.id)close3();
+  if(!w3.W){if(!w3.busy&&!(now()<w3.retry))open3(road.r);return false}
+  const W=w3.W,[w,h]=fit3();if(!w||!h)return false;if(w!==w3.w||h!==w3.h){w3.w=w;w3.h=h;W.size(w,h)}
+  let ok=false;try{ok=W.frame(scn.s,dt,scn.ph,scn.foe,W.ready?6:14)}catch(e){off3('Die 3D-Landschaft hatte einen Fehler.');note('3D: '+why(e));return false}
+  if(!W.ready){if((W.fail>5&&!W.good)||now()-w3.at>90000)off3('Die Kartendaten für 3D kommen nicht an.');return false}
+  if(!ok)return w3.shown;
+  if(!w3.shown){w3.shown=true;$('sc3').style.visibility='';w3.slow=w3.crawl=0;scn.key=''}
+  if(run&&gap<1000){ // nur während der Fahrt messen, einzelne Ruckler beim Aufbau zählen kaum
+    w3.slow=gap>75?w3.slow+1:Math.max(0,w3.slow-.34);if(w3.slow>25){w3.slow=0;if(W.q<3){W.quality(W.q+1);note('3D gröber, Stufe '+W.q)}else w3.crawl++}
+    if(w3.crawl>2){off3('Für die 3D-Landschaft ist dieses Gerät gerade zu langsam.');return false}
+  }
+  return true;
+}
+function btn3(){
+  const b=$('d3btn'),on=cfg.d3&&!w3.off;b.hidden=!has3();if(b.hidden){$('d3src').hidden=true;return}
+  txt('d3btn',on&&!w3.shown?`3D lädt ${w3.W?Math.round(w3.W.progress*100)+' %':'…'}`:'3D');b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',on?'3D-Landschaft ausschalten':'3D-Landschaft einschalten');$('d3src').hidden=!w3.shown;
+}
 function sceneFrame(ts){
   scn.raf=0;if(!cfg.scene||fullOn||tab!=='live')return;
   if(ts-scn.at<28){scn.raf=requestAnimationFrame(sceneFrame);return} // 30 Bilder je Sekunde reichen und schonen den Akku
   const gap=ts-scn.at,dt=Math.min(.5,gap/1000);scn.at=ts;
-  if(gap<240&&scn.res>1){scn.slow=gap>55?scn.slow+1:Math.max(0,scn.slow-.5);if(scn.slow>15){scn.res-=.5;scn.slow=0}} // Gerät kommt nicht nach: gröber zeichnen
+  if(gap<240&&scn.res>1&&!w3.W){scn.slow=gap>55?scn.slow+1:Math.max(0,scn.slow-.5);if(scn.slow>15){scn.res-=.5;scn.slow=0}} // Gerät kommt nicht nach: gröber zeichnen
   sceneStep(dt);
+  if(scene3(dt,gap)){if(scn.vis&&(run||scn.v>0||!w3.W.idle))scn.raf=requestAnimationFrame(sceneFrame);return}
+  if(w3.W&&scn.vis&&!scn.raf&&!run)setTimeout(()=>{if(!scn.raf)scn.raf=requestAnimationFrame(sceneFrame)},30);
   const c=$('scv'),key=[c.clientWidth,c.clientHeight,cfg.theme,scn.D?'':cfg.watt].join();
   const move=run||scn.v>0;
   if(scn.vis&&(move||key!==scn.key)){if(paintScene())scn.key=key}
@@ -2354,7 +2405,7 @@ function sceneFrame(ts){
 function sceneUi(){ // viermal je Sekunde aus draw(): stößt das Bild an, wenn es steht
   $('scene').hidden=!cfg.scene;document.body.classList.toggle('road',cfg.scene);
   if(!cfg.scene){bigUi(false);return}
-  if(!scn.raf)scn.raf=requestAnimationFrame(sceneFrame);
+  btn3();if(!scn.raf)scn.raf=requestAnimationFrame(sceneFrame);
   if(!scn.big)return;
   const h=hrMode(),ro=roGear();txt('bz',ro?dec(road.gs*100,1)+'\u00a0%':h?Math.round(goal()):target());txt('bzl',ro?`Gang ${road.gear+1}`:h?'Ziel-Puls':'Ziel');txt('bp',watts(3)??'–');txt('bh',live.h||'–');txt('bc',live.c==null?'–':Math.round(live.c));txt('bt',fmt(Math.floor(elapsed)));
   const seg=!$('seg').hidden;txt('bsn',armed?WAIT:!run&&elapsed>0?'Pause':seg?$('segname').textContent:'');txt('bsl',seg&&run?$('segleft').textContent:'');
@@ -2715,6 +2766,8 @@ $('beep').checked=cfg.beep;$('beep').onchange=()=>{cfg.beep=$('beep').checked;st
 $('adapt').checked=cfg.adapt;$('adapt').onchange=()=>{cfg.adapt=$('adapt').checked;if(!cfg.adapt&&ease<1){easeNew();apply()}store();draw()};
 $('roadd').onclick=()=>$('rofile').click();$('rostrava').onclick=()=>{stOpen=!stOpen;stEdit=false;stravaUi();if(stOpen&&stGet().rt&&!stList.length)stMore()};$('rofile').onchange=()=>routeFiles([...$('rofile').files]);
 for(const b of document.querySelectorAll('.gauto'))b.onclick=()=>{cfg.autog=!cfg.autog;road.hold=0;store();draw();if(tab==='drive')ui()}; // der Gang bleibt, nur wer schaltet, ändert sich
+$('d3').onchange=()=>{cfg.d3=$('d3').checked;w3.off='';store();ui()};
+$('d3btn').onclick=()=>{cfg.d3=w3.off?true:!cfg.d3;w3.off='';w3.tries=0;store();scn.key='';ctlTill=Math.max(ctlTill,now()+3000);draw();if(cfg.d3&&!w3.W)say('Die 3D-Landschaft wird geladen.')};
 $('rohr').onchange=()=>{cfg.roHr=$('rohr').checked;hr.w=null;hr.alarm='';store();ui()};
 $('autog').onchange=()=>{cfg.autog=$('autog').checked;store()};
 $('kg').onchange=()=>{const v=Math.round(+$('kg').value);if(v>=35&&v<=180){cfg.kg=v;store()}$('kg').value=cfg.kg;ui()};
