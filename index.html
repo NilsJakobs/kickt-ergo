@@ -108,6 +108,24 @@ body:has(#msg.err) main{padding-bottom:calc(var(--dock) + 130px + env(safe-area-
 .prof path{stroke:var(--glass);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .prof.fine path{stroke:none} /* sehr kurze Abschnitte: Fugen würden sie verschlucken */
 #hprof{height:92px;margin:12px 0 8px}
+.map{position:relative;overflow:hidden;background:#dfe5e3;border-radius:14px}
+#hmap{height:210px;margin-top:12px;cursor:pointer}
+.map .tiles,.map canvas{position:absolute;inset:0;width:100%;height:100%}
+.map .tiles{z-index:0} /* eigene Ebene, sonst verdecken die Kacheln den Verlauf */
+.map img{position:absolute;max-width:none;user-select:none;-webkit-user-drag:none;pointer-events:none}
+.map .osm{position:absolute;right:0;bottom:0;padding:3px 8px;background:rgb(255 255 255/.85);color:#1d2b30;font-size:12px;line-height:1.4;border-radius:8px 0 0 0;text-decoration:none}
+.map .mnote{position:absolute;left:8px;top:8px;right:8px;padding:4px 10px;background:rgb(255 255 255/.88);color:#1d2b30;border-radius:9px;font-size:14px;width:fit-content}
+#mapbig{position:fixed;inset:0;z-index:9;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:var(--panel)}
+#mapbig .map{border-radius:0;touch-action:none;cursor:grab}
+#mapbig header{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:calc(8px + env(safe-area-inset-top)) 14px 8px}
+#mapbig header div{min-width:0}
+#mapbig header b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mapbig footer{padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+#mapbig .mz{position:absolute;right:12px;top:12px;display:grid;gap:8px}
+#mapbig .mz button{width:52px;min-height:52px;padding:0;font-size:26px;background:var(--panel);box-shadow:0 1px 6px rgb(0 0 0/.35)}
+.strow{display:grid;grid-template-columns:96px minmax(0,1fr);gap:0 14px;align-items:center;border-top:1px solid var(--line);padding:10px 0}
+.strow .thumb{position:relative;height:56px;min-height:0;padding:0 4px;border-radius:9px;background:var(--key)}
+.strow .thumb svg{display:block;width:100%;height:100%}
 #hprof.open{-webkit-mask-image:linear-gradient(90deg,#000 40%,transparent);mask-image:linear-gradient(90deg,#000 40%,transparent)} /* ohne Ende */
 #planlist{display:flex;gap:10px;overflow-x:auto;margin:10px -14px 0;padding:2px 14px 4px;scroll-snap-type:x proximity;scroll-padding:14px;scrollbar-width:none}
 #planlist::-webkit-scrollbar{display:none}
@@ -302,6 +320,8 @@ body.full{overflow:hidden}
 /* Bedienleiste in beiden Vollbildern: erscheint beim Tippen, bleibt in der Pause stehen */
 .ctl{display:none;gap:10px;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,1fr)}
 .ctl button{min-height:calc(56px*var(--t));font-size:calc(18px*var(--t));padding:4px 8px}
+.ctl .gauto{grid-column:1/-1;min-height:calc(46px*var(--t));font-size:calc(16px*var(--t))}
+.gauto[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ok)}
 .ctl .num{font-size:calc(26px*var(--t))}
 .full.ctlon #chart>.ctl{display:grid;order:2;width:100%;max-width:560px;justify-self:center;align-self:center}
 .full #win{min-height:calc(56px*var(--t));align-content:center;display:grid}
@@ -373,8 +393,7 @@ body[data-tab=live] main{overflow-anchor:none}
 #stbox b{overflow-wrap:anywhere}
 #stbox .one{grid-template-columns:minmax(0,1fr);gap:4px}
 #stbox .group input{width:100%;min-width:0;text-align:left}
-#stbox .ro i{background:var(--key)}
-#stbox .ro{background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:10px 0}
+#stbox .ro{display:grid;grid-template-columns:minmax(0,1fr);background:none;border:0;border-radius:0;padding:0}
 .weeks{display:grid;gap:12px}
 .weeks h3{font-size:calc(16px*var(--t));font-weight:650}
 .wkhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
@@ -504,6 +523,7 @@ body[data-tab=live] main{overflow-anchor:none}
     <div class="sect"><h2 id="hname"></h2><span id="htime" class="num"></span></div>
     <div id="hprof"></div>
     <p id="hsum" class="lab"></p>
+    <div id="hmap" class="map" hidden></div>
   </section>
 
   <section id="plans" class="setup">
@@ -525,7 +545,7 @@ body[data-tab=live] main{overflow-anchor:none}
       <div class="bar"><button type="button" id="roadd">GPX-Datei laden</button><button type="button" id="rostrava">Aus Strava wählen</button></div>
       <section id="stbox" class="glass" hidden></section>
       <input type="file" id="rofile" multiple hidden>
-      <p class="lab" id="rohelp">Geht mit GPX-Dateien aus Komoot, Strava, Garmin und anderen, geplant oder gefahren. Aus Strava kannst du deine Ausfahrten auch direkt wählen. Halte an Ampeln werden herausgerechnet. Der Kartenverlauf bleibt auf deinem Gerät, bis du eine Fahrt mit Karte weitergibst.</p>
+      <p class="lab" id="rohelp">Geht mit GPX-Dateien aus Komoot, Strava, Garmin und anderen, geplant oder gefahren. Aus Strava kannst du deine Ausfahrten auch direkt wählen. Halte an Ampeln werden herausgerechnet. Der Verlauf bleibt auf deinem Gerät, bis du eine Fahrt mit Karte weitergibst. Für das Kartenbild fragt die App den gezeigten Ausschnitt bei OpenStreetMap ab.</p>
       <div id="rofoe" hidden><p class="lab">Vergleichen mit</p><div class="tabs" id="foes"></div></div>
       <div class="group">
         <label class="check"><span>Nach Puls fahren<small>Die App hält deinen Ziel-Puls. Die Steigung ändert dann nur dein Tempo, nicht die Watt.</small></span><input type="checkbox" id="rohr"></label>
@@ -606,7 +626,7 @@ body[data-tab=live] main{overflow-anchor:none}
       <canvas id="scv" role="img" aria-label="Straße durch eine Landschaft, die Steigung folgt deinem Training"></canvas>
       <button id="bigbtn" type="button"></button>
       <div id="bigseg"><span id="bsn"></span><b id="bsl" class="num"></b></div>
-      <div id="bigvals"><div class="z"><b id="bz" class="num"></b><span id="bzl"></span></div><div class="p"><b id="bp" class="num"></b><span>Watt</span></div><div><b id="bh" class="num"></b><span>Puls</span></div><div><b id="bc" class="num"></b><span>U/min</span></div><div><b id="bt" class="num"></b><span>Zeit</span></div><section class="ctl"><button type="button" class="num" data-d="-5"></button><button type="button" class="cgo primary"></button><button type="button" class="num" data-d="5"></button></section></div>
+      <div id="bigvals"><div class="z"><b id="bz" class="num"></b><span id="bzl"></span></div><div class="p"><b id="bp" class="num"></b><span>Watt</span></div><div><b id="bh" class="num"></b><span>Puls</span></div><div><b id="bc" class="num"></b><span>U/min</span></div><div><b id="bt" class="num"></b><span>Zeit</span></div><section class="ctl"><button type="button" class="num" data-d="-5"></button><button type="button" class="cgo primary"></button><button type="button" class="num" data-d="5"></button><button type="button" class="gauto" hidden></button></section></div>
     </div>
     <div id="seg" hidden>
       <div><span id="segname"></span><small id="segnext"></small></div>
@@ -628,10 +648,11 @@ body[data-tab=live] main{overflow-anchor:none}
     <button type="button" class="num" data-d="5" aria-label="5 Watt mehr">+5</button>
     <button type="button" class="num" data-d="25" aria-label="25 Watt mehr">+25</button>
   </div>
+  <button id="autobtn" class="live gauto" type="button" hidden></button>
   </div>
   <div class="col live">
   <section class="glass live" id="stats"><div class="facts" id="more"></div></section>
-  <div class="glass live" id="chart"><button id="fullbtn" type="button"></button><div id="fullhead"><span id="fsn"></span><b id="fsl" class="num"></b></div><div id="fullvals"></div><div id="win"><span class="lab">Zeitfenster in Minuten</span><div class="tabs" id="wins"></div></div><canvas id="cv" role="img" aria-label="Verlauf der Messwerte"></canvas><section class="ctl"><button type="button" class="num" data-d="-5"></button><button type="button" class="cgo primary"></button><button type="button" class="num" data-d="5"></button></section></div>
+  <div class="glass live" id="chart"><button id="fullbtn" type="button"></button><div id="fullhead"><span id="fsn"></span><b id="fsl" class="num"></b></div><div id="fullvals"></div><div id="win"><span class="lab">Zeitfenster in Minuten</span><div class="tabs" id="wins"></div></div><canvas id="cv" role="img" aria-label="Verlauf der Messwerte"></canvas><section class="ctl"><button type="button" class="num" data-d="-5"></button><button type="button" class="cgo primary"></button><button type="button" class="num" data-d="5"></button><button type="button" class="gauto" hidden></button></section></div>
   </div>
   <div id="look1" class="live"><button id="lookbtn" class="quiet" type="button">Anzeige anpassen</button><button class="theme" type="button"></button></div>
   <section id="look" class="live" hidden></section>
@@ -675,7 +696,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=39;
+const VER=40;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -1826,6 +1847,75 @@ function routeUi(){
   const R=routeById(cfg.route),ks=R?Object.keys(FOE).filter(k=>R.g[k]):[];$('rofoe').hidden=!ks.length;$('foes').innerHTML='';
   if(ks.length)for(const [k,t] of [...ks.map(k=>[k,k==='file'?R.s?'Ausfahrt':'Zeit der Datei':FOE[k]+' Fahrt']),['','Niemand']]){const b=node('button','',t);b.type='button';b.setAttribute('aria-pressed',(R.g[cfg.foe]?cfg.foe:'')===k);b.onclick=()=>{cfg.foe=k;store();ui()};$('foes').append(b)}
 }
+/* ---------- Karte ----------
+   Eigene kleine Kartenansicht mit Kacheln von OpenStreetMap. Geladen wird nur der sichtbare Ausschnitt, nichts auf Vorrat. Ohne Netz
+   bleibt der Verlauf auf leerem Grund. l: [[Breite, Länge],…] */
+const mapX=lo=>(lo+180)/360,mapY=la=>{const f=Math.max(-85,Math.min(85,la))*Math.PI/180;return .5-Math.log(Math.tan(Math.PI/4+f/2))/2/Math.PI};
+class RouteMap{
+  constructor(box,l){
+    this.box=box;box.textContent='';this.tiles=node('div','tiles');this.cv=node('canvas');this.imgs=new Map();this.bad=0;this.good=0;
+    const a=node('a','osm','© OpenStreetMap-Mitwirkende');a.href='https://www.openstreetmap.org/copyright';a.target='_blank';a.rel='noopener';a.onclick=e=>e.stopPropagation();
+    this.note=node('div','mnote','Kein Kartenbild geladen, hier nur der Verlauf.');this.note.hidden=true;box.append(this.tiles,this.cv,this.note,a);
+    this.p=l.map(q=>[mapX(q[1]),mapY(q[0])]);this.fit();
+  }
+  size(){return[this.box.clientWidth,this.box.clientHeight]}
+  fit(){
+    const [w,h]=this.size();if(!w||!h)return;let a=1,b=1,c=0,d=0;for(const [x,y] of this.p){a=Math.min(a,x);b=Math.min(b,y);c=Math.max(c,x);d=Math.max(d,y)}
+    this.x=(a+c)/2;this.y=(b+d)/2;this.z=Math.max(1,Math.min(16,Math.log2(Math.min((w-44)/Math.max(1e-9,(c-a)*256),(h-52)/Math.max(1e-9,(d-b)*256)))));this.draw();
+  }
+  zoom(dz,px,py){ // um einen Punkt der Anzeige herum
+    const [w,h]=this.size(),s=256*2**this.z,z=Math.max(2,Math.min(18,this.z+dz)),t=256*2**z;px=(px??w/2)-w/2;py=(py??h/2)-h/2;
+    this.x+=px/s-px/t;this.y+=py/s-py/t;this.z=z;this.later();
+  }
+  move(dx,dy){const s=256*2**this.z;this.x-=dx/s;this.y=Math.max(0,Math.min(1,this.y-dy/s));this.later()}
+  later(){if(!this.af)this.af=requestAnimationFrame(()=>{this.af=0;this.draw()})}
+  draw(){
+    const [w,h]=this.size();if(!w||!h||this.x===undefined)return;const s=256*2**this.z,tz=Math.max(1,Math.min(18,Math.round(this.z))),n=2**tz,k=s/n,X0=this.x*n-w/2/k,Y0=this.y*n-h/2/k,want=new Set();
+    for(let y=Math.max(0,Math.floor(Y0));y<=Math.min(n-1,Math.floor(Y0+h/k));y++)for(let x=Math.floor(X0);x<=Math.floor(X0+w/k);x++){
+      const id=`${tz}/${x}/${y}`;want.add(id);if(this.imgs.has(id))continue;
+      const i=new Image();i.alt='';i.decoding='async';i.style.visibility='hidden';i.t=[tz,x,y];i.onload=()=>{i.ok=1;i.style.visibility='';this.good++;this.note.hidden=true;this.tidy()};
+      i.onerror=()=>{i.ok=-1;this.bad++;if(!this.good)this.note.hidden=false;this.tidy()};
+      this.imgs.set(id,i);this.tiles.append(i);i.src=`https://tile.openstreetmap.org/${tz}/${((x%n)+n)%n}/${y}.png`;
+    }
+    this.want=want;
+    for(const i of this.imgs.values()){const [z,x,y]=i.t,m=2**z,q=s/m,L=Math.round((x-this.x*m)*q+w/2),T=Math.round((y-this.y*m)*q+h/2);i.style.left=L+'px';i.style.top=T+'px';i.style.width=Math.round((x+1-this.x*m)*q+w/2)-L+'px';i.style.height=Math.round((y+1-this.y*m)*q+h/2)-T+'px';i.style.zIndex=z===tz?1:0}
+    this.tidy();
+    const r=Math.min(3,devicePixelRatio||1),g=this.cv.getContext('2d');this.cv.width=Math.round(w*r);this.cv.height=Math.round(h*r);g.scale(r,r);g.lineJoin=g.lineCap='round';
+    const P=[];let u=null;for(const [x,y] of this.p){const q=[(x-this.x)*s+w/2,(y-this.y)*s+h/2];if(!u||Math.hypot(q[0]-u[0],q[1]-u[1])>=1.2){P.push(q);u=q}}
+    const e=this.p.at(-1),E=[(e[0]-this.x)*s+w/2,(e[1]-this.y)*s+h/2];P.push(E);
+    for(const [c,b] of [['#ffffff',8],['#0b5f86',4.5]]){g.strokeStyle=c;g.lineWidth=b;g.beginPath();P.forEach((q,i)=>i?g.lineTo(...q):g.moveTo(...q));g.stroke()}
+    let len=0;for(let i=1;i<P.length;i++)len+=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]);
+    const gap=Math.max(70,len/24);let at=gap*.6;g.fillStyle='#fff';g.strokeStyle='#0b5f86';g.lineWidth=1.5; // Pfeile für die Fahrtrichtung
+    if(len>60)for(let i=1;i<P.length;i++){const a=P[i-1],b=P[i],d=Math.hypot(b[0]-a[0],b[1]-a[1]);if(at<=d&&d){const t=at/d;g.save();g.translate(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t);g.rotate(Math.atan2(b[1]-a[1],b[0]-a[0]));g.beginPath();g.moveTo(7,0);g.lineTo(-5,-6);g.lineTo(-2,0);g.lineTo(-5,6);g.closePath();g.fill();g.stroke();g.restore();at=gap}else at-=d}
+    const S=P[0],near=Math.hypot(S[0]-E[0],S[1]-E[1])<26,flag=(q,t,c)=>{g.font='700 14px system-ui,-apple-system,sans-serif';const b=g.measureText(t).width+14,x=Math.max(2,Math.min(w-b-2,q[0]-b/2)),y=q[1]-34<2?q[1]+12:q[1]-34;g.fillStyle=c;g.beginPath();g.arc(q[0],q[1],7,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=2.5;g.stroke();g.fillStyle=c;g.beginPath();g.roundRect?g.roundRect(x,y,b,22,7):g.rect(x,y,b,22);g.fill();g.fillStyle='#fff';g.fillText(t,x+7,y+16)};
+    if(!near)flag(E,'Ziel','#1d2b30');flag(S,near?'Start und Ziel':'Start','#1d7a4d');
+  }
+  tidy(){ // alte Zoomstufe erst entfernen, wenn die neue da ist
+    if(!this.want)return;const full=[...this.want].every(id=>this.imgs.get(id)&&this.imgs.get(id).ok);
+    for(const [id,i] of this.imgs)if(!this.want.has(id)&&(full||i.t[0]===Math.round(this.z)||i.ok!==1)){i.onload=i.onerror=null;i.remove();this.imgs.delete(id)}
+  }
+}
+let heroMap=null,heroMapKey='',bigMap=null;
+function heroMapUi(R){ // Vorschau unter dem Höhenprofil, ein Tipp öffnet sie groß
+  const el=$('hmap'),l=R&&R.c?readLine(R.c):null;el.hidden=!l;if(!l){heroMapKey='';return}
+  const k=[R.id,R.c.length,el.clientWidth,el.clientHeight].join();if(!el.clientWidth||k===heroMapKey)return;heroMapKey=k;heroMap=new RouteMap(el,l);
+  el.setAttribute('role','button');el.tabIndex=0;el.setAttribute('aria-label','Karte der Strecke groß anzeigen');el.onclick=()=>openMap(l,R.n,`${kmT(R.len)} km, ${climb(R)} Höhenmeter`);el.onkeydown=e=>{if(e.key==='Enter')el.onclick()};
+}
+function closeMap(){const m=$('mapbig');if(m){m.remove();bigMap=null;document.body.style.overflow=''}}
+function openMap(l,name,info,act){ // act: [Beschriftung, Funktion]
+  closeMap();const m=node('section');m.id='mapbig';m.setAttribute('role','dialog');m.setAttribute('aria-label','Karte: '+name);
+  const h=node('header'),d=node('div'),x=node('button','','Schließen'),box=node('div','map'),f=node('footer'),z=node('div','mz');x.type='button';x.onclick=closeMap;d.append(node('b','',name),node('span','lab',info));h.append(d,x);
+  if(act){const b=node('button','primary',act[0]);b.type='button';b.style.width='100%';b.onclick=()=>{closeMap();act[1]()};f.append(b)}else f.hidden=true;
+  m.append(h,box,f);document.body.append(m);document.body.style.overflow='hidden';const M=bigMap=new RouteMap(box,l);
+  for(const [t,a,fn] of [['+','Vergrößern',()=>M.zoom(1)],['−','Verkleinern',()=>M.zoom(-1)],['⤢','Ganze Strecke zeigen',()=>M.fit()]]){const b=node('button','',t);b.type='button';b.setAttribute('aria-label',a);b.onclick=fn;z.append(b)}box.append(z);
+  const pt=new Map(),mid=()=>{const a=[...pt.values()];return a.length<2?[a[0][0],a[0][1],0]:[(a[0][0]+a[1][0])/2,(a[0][1]+a[1][1])/2,Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])]};let last=null;
+  const pos=e=>{const b=box.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
+  box.addEventListener('pointerdown',e=>{if(e.target.closest('button,a'))return;try{box.setPointerCapture(e.pointerId)}catch(_){}pt.set(e.pointerId,pos(e));last=mid()});
+  box.addEventListener('pointermove',e=>{if(!pt.has(e.pointerId))return;pt.set(e.pointerId,pos(e));const n=mid();M.move(n[0]-last[0],n[1]-last[1]);if(n[2]>10&&last[2]>10)M.zoom(Math.log2(n[2]/last[2]),n[0],n[1]);last=n});
+  for(const t of ['pointerup','pointercancel'])box.addEventListener(t,e=>{pt.delete(e.pointerId);last=pt.size?mid():null});
+  box.addEventListener('wheel',e=>{e.preventDefault();M.zoom(-Math.sign(e.deltaY)*.35,...pos(e))},{passive:false});
+  box.addEventListener('dblclick',e=>{if(!e.target.closest('button,a'))M.zoom(1,...pos(e))});
+}
 /* ---------- Strava ----------
    Ohne eigenen Server: Der Nutzer legt bei Strava seinen eigenen Zugang an. Kennung, Schlüssel und Token liegen nur im Speicher dieses
    Browsers. Sie kommen nie in die Sicherung, in Links oder ins Protokoll. Gelesen werden nur Aktivitäten, geschrieben wird nichts. */
@@ -1949,8 +2039,9 @@ function stListUi(){
   const el=$('stlist');if(!el)return;el.innerHTML='';
   const btn=(l,cls,fn,to)=>{const b=node('button',cls,l);b.type='button';b.disabled=!!stBusy;b.onclick=()=>fn(b);to.append(b);return b},bar=node('div','bar'),show=stList.filter(stFits);
   if(filtered(stF)&&stList.length)el.append(node('p','lab',`${show.length} von ${stList.length} Ausfahrten passen${stEnd?'':`, geladen bis ${df('st2',{day:'numeric',month:'short',year:'numeric'}).format(stList.at(-1).t)}`}.`));
+  if(show.length)el.append(node('p','lab','Tippe auf das Bild für die Karte, auf den Namen zum Laden.'));
   for(const x of show){
-    const b=btn('','ro',()=>stPick(x),el),i=node('i');i.innerHTML=miniMap(x.l);b.append(i,node('b','',x.n),node('span','lab',`${df('st2',{day:'numeric',month:'short',year:'numeric'}).format(x.t)}, ${kmT(x.d)}\u00a0km, ${Math.round(x.h)}\u00a0Hm${routes().some(r=>r.s===x.id)?', geladen':''}`));
+    const w=node('div','strow'),info=`${kmT(x.d)} km, ${Math.round(x.h)} Höhenmeter`,i=btn('','thumb',()=>openMap(x.l,x.n,`${df('st2',{day:'numeric',month:'short',year:'numeric'}).format(x.t)}, ${info}`,['Diese Strecke laden',()=>stPick(x)]),w),b=btn('','ro',()=>stPick(x),w);el.append(w);i.innerHTML=miniMap(x.l);i.setAttribute('aria-label','Karte zu '+x.n);b.append(node('b','',x.n),node('span','lab',`${df('st2',{day:'numeric',month:'short',year:'numeric'}).format(x.t)}, ${kmT(x.d)}\u00a0km, ${Math.round(x.h)}\u00a0Hm${routes().some(r=>r.s===x.id)?', geladen':''}`));
   }
   if(stErr)el.append(node('p','',stErr));if(stBusy)el.append(node('p','lab',stBusy));else if(!stList.length&&stEnd)el.append(node('p','lab','Keine Ausfahrten mit GPS gefunden.'));
   if(!stEnd)btn(stErr?'Noch einmal versuchen':'Ältere anzeigen','',stMore,bar);
@@ -1974,9 +2065,10 @@ const MODE={route:'Strecke',manual:'Feste Leistung',interval:'Intervalle',hr:'Na
 function heroUi(){
   const el=$('hero'),m=cfg.mode;el.hidden=run||elapsed>0;if(el.hidden)return;
   if(m==='route'){
-    const R=routeById(cfg.route);txt('hname',R?R.n:'Strecke');$('htime').innerHTML=R?`${kmT(R.len)}<small> km</small>`:'';$('hprof').className='';$('hprof').innerHTML=R?routeSvg(R):'';
+    const R=routeById(cfg.route);txt('hname',R?R.n:'Strecke');$('htime').innerHTML=R?`${kmT(R.len)}<small> km</small>`:'';$('hprof').className='';if($('hprof').dataset.r!==(R?R.id+R.len:'')){$('hprof').dataset.r=R?R.id+R.len:'';$('hprof').innerHTML=R?routeSvg(R):''}heroMapUi(R);
     const p=r5(.7*cfg.ftp);txt('hsum',R?`${climb(R)} Höhenmeter, bis ${dec(steepest(R),0)}\u00a0% steil, mit ${p} W etwa ${hhmm(roadTime(R,p))}${cfg.roHr?`. Gefahren wird nach Puls ${cfg.hrT}`:''}`:'Lade unten eine GPX-Datei, zum Beispiel aus Komoot.');return;
   }
+  $('hmap').hidden=true;heroMapKey='';delete $('hprof').dataset.r;
   const p=activePlan(),g=courseOf(cfg),open=(m==='manual'||m==='hr')&&!cfg.dur;
   txt('hname',p?p.n:MODE[m]);
   $('htime').innerHTML=!open?fmt(g.reduce((a,x)=>a+x.d,0)):m==='hr'?`<small>Puls </small>${cfg.hrT}`:cfg.watt+'<small> W</small>';
@@ -2033,6 +2125,7 @@ function draw(){
   txt('tgt',soll);txt('tunit',h?`gerade ${low?Math.round(w/2):w} Watt`+(road.r&&onRoad()?`, ${dec(road.gs*100,1)}\u00a0%, ${dec(road.v*3.6,0)} km/h`:''):'');
   txt('tlab',h?hr.alarm||(armed?WAIT:low?'Ziel-Puls, Watt gerade halbiert':inPlan()&&offset?`Ziel-Puls, ${up(offset)} zum Plan`:warming()?`Ziel-Puls, steigt bis ${cfg.hrT}`:'Ziel-Puls'):armed?WAIT:low?'Ziel in Watt, gerade halbiert':inPlan()&&easeFor(segs[segI])<1?`Ziel in Watt, ${Math.round((1-ease)*100)} % leichter`:isPlan()&&offset?`Ziel in Watt, ${up(offset)} zum Plan`:'Ziel in Watt');
   $('tlab').classList.toggle('warn',low||(h&&!!hr.alarm));
+  for(const b of document.querySelectorAll('.gauto')){b.hidden=!(roGear()&&road.r);b.setAttribute('aria-pressed',cfg.autog);b.textContent='Automatisch schalten: '+(cfg.autog?'an':'aus')}
   if(roGear()){
     txt('tgt',dec((road.r?road.gs:slopeAt(theRoute(),0))*100,1)+'\u00a0%');txt('tunit',road.r?`Gang ${road.gear+1}, ${dec(road.v*3.6,0)} km/h`:'');txt('tlab',armed?WAIT:'Steigung');$('tlab').classList.remove('warn');
   }
@@ -2280,7 +2373,7 @@ function bigUi(on){
 }
 setTimeout(()=>bigUi(false));
 $('bigbtn').onclick=()=>bigUi(!scn.big);$('scene').addEventListener('click',e=>{if(e.target.closest('button'))return;if(scn.big)ctlTap();else if(e.target===$('scv'))bigUi(true)});
-addEventListener('keydown',e=>{if(e.key==='Escape'){bigUi(false);fullUi(false)}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){closeMap();bigUi(false);fullUi(false)}});
 if(window.IntersectionObserver)new IntersectionObserver(l=>{scn.vis=l[l.length-1].isIntersecting}).observe($('scv'));
 
 /* Anzeige anpassen */
@@ -2621,6 +2714,7 @@ $('ramp').checked=cfg.ramp;$('ramp').onchange=()=>{cfg.ramp=$('ramp').checked;st
 $('beep').checked=cfg.beep;$('beep').onchange=()=>{cfg.beep=$('beep').checked;store();beep(784,150)};
 $('adapt').checked=cfg.adapt;$('adapt').onchange=()=>{cfg.adapt=$('adapt').checked;if(!cfg.adapt&&ease<1){easeNew();apply()}store();draw()};
 $('roadd').onclick=()=>$('rofile').click();$('rostrava').onclick=()=>{stOpen=!stOpen;stEdit=false;stravaUi();if(stOpen&&stGet().rt&&!stList.length)stMore()};$('rofile').onchange=()=>routeFiles([...$('rofile').files]);
+for(const b of document.querySelectorAll('.gauto'))b.onclick=()=>{cfg.autog=!cfg.autog;road.hold=0;store();draw();if(tab==='drive')ui()}; // der Gang bleibt, nur wer schaltet, ändert sich
 $('rohr').onchange=()=>{cfg.roHr=$('rohr').checked;hr.w=null;hr.alarm='';store();ui()};
 $('autog').onchange=()=>{cfg.autog=$('autog').checked;store()};
 $('kg').onchange=()=>{const v=Math.round(+$('kg').value);if(v>=35&&v<=180){cfg.kg=v;store()}$('kg').value=cfg.kg;ui()};
@@ -3458,6 +3552,7 @@ async function importLink(){ // Fahrt aus einem kopierten Link übernehmen
   }catch(e){say('Der Link enthält keine lesbare Fahrt. Bitte noch einmal vollständig kopieren.',true)}
 }
 addEventListener('beforeunload',e=>{if(!saved)e.preventDefault()});
+addEventListener('resize',()=>{if(bigMap)bigMap.later()});
 addEventListener('resize',()=>tab==='rides'?openRide!==null?rides():paintBase():redraw());
 for(const m of WIN){const b=node('button','',m||'Alles');b.type='button';b.setAttribute('aria-label',m?`Letzte ${m} Minuten`:'Ganze Fahrt');b.onclick=()=>{cfg.win=m;store();winUi();draw()};$('wins').append(b)}
 winUi();

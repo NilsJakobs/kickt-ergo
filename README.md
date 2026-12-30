@@ -64,3 +64,7 @@ Strava: Im Tab „Training“ unter „Strecke“ lassen sich eigene Ausfahrten 
 Die Streckenauswahl lässt sich nach Kilometern und Höhenmetern filtern: immer bei Strava, bei gespeicherten Strecken ab 6 Stück.
 
 „Nach Puls fahren“ auf einer Strecke: Der Pulsregler gibt die Watt vor, die Steigung bestimmt nur das Tempo. Geschaltet wird dann nicht, + und − ändern den Ziel-Puls.
+
+Karte: Unter dem Höhenprofil zeigt die App, wo die gewählte Strecke entlangführt. Die Kartenkacheln kommen von OpenStreetMap (© OpenStreetMap-Mitwirkende), geladen wird nur der sichtbare Ausschnitt. OpenStreetMap erfährt dabei, welche Gegend angezeigt wird. In der Strava-Liste öffnet ein Tipp auf das kleine Bild die Karte schon vor dem Laden.
+
+Automatisches Schalten lässt sich auch während der Fahrt im Tab „Live“ und in der Bedienleiste der Vollbilder umschalten.
