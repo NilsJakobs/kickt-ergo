@@ -351,6 +351,24 @@ body[data-tab=live] main{overflow-anchor:none}
 #list:empty,#detail:empty,#backup:empty{display:none}
 .month h3{font-size:calc(15px*var(--t));font-weight:600;color:var(--dim);margin:6px 0 6px}
 .month>div{background:var(--tray);border-radius:16px;overflow:hidden}
+.weeks{display:grid;gap:12px}
+.weeks h3{font-size:calc(16px*var(--t));font-weight:650}
+.wkhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.wkhead .tabs{background:var(--key);min-width:190px}
+.wkhead .tabs button{min-height:calc(38px*var(--t))}
+.wkhead .tabs button[aria-pressed=true]{background:var(--glass)}
+.wkplot{position:relative;height:calc(130px*var(--t));margin:8px 0 0 calc(34px*var(--t))}
+.wkplot>i{position:absolute;left:0;right:0;border-top:1px solid var(--line);font-style:normal}
+.wkplot>i span{position:absolute;right:100%;top:0;transform:translateY(-50%);padding-right:8px;font-size:calc(14px*var(--t));color:var(--dim);line-height:1}
+.wkbars,.wknames{display:grid;grid-template-columns:repeat(12,minmax(0,1fr))}
+.wkbars{position:absolute;inset:0}
+.wkbars button{background:none;border-radius:0;padding:0 15%;min-height:0;height:100%;display:flex;align-items:flex-end;justify-content:center}
+.wkbars u{display:block;width:100%;max-width:26px;border-radius:4px 4px 0 0;background:var(--ist);opacity:.5}
+.wkbars [aria-pressed=true] u{opacity:1}
+.wknames{margin:-6px 0 0 calc(34px*var(--t));font-size:calc(14px*var(--t));color:var(--dim)}
+.wknames span{white-space:nowrap;width:0;padding-left:10%}
+.wkinfo{display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;font-size:calc(15px*var(--t))}
+.weeks canvas{display:block;width:100%;height:150px;cursor:pointer}
 .ride{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:14px;align-items:center;text-align:left;background:none;border-radius:0;padding:10px 14px;width:100%;min-height:calc(64px*var(--t));line-height:1.3;font-weight:400}
 .ride+.ride{border-top:1px solid var(--line)}
 .ride b{display:block}
@@ -615,7 +633,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=33;
+const VER=34;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -1952,7 +1970,7 @@ function chart(){
     drawn=chartKey();plot(c,run?lastPart(cfg.win):thin(rec,500),run,fullOn);
   });
 }
-const redraw=()=>{cancelAnimationFrame(frame);frame=0;drawn='';scn.key='';tape.w=0;tape.r='';draw()};
+const redraw=()=>{cancelAnimationFrame(frame);frame=0;paintBase();drawn='';scn.key='';tape.w=0;tape.r='';draw()};
 const WIDE=matchMedia('(min-width:900px) and (min-height:521px)');
 function roomy(c,h,n){ // zwei Spalten: Diagramme bis zur unteren Leiste wachsen lassen, die Lupen bleiben sichtbar
   if(!WIDE.matches)return h;
@@ -2419,20 +2437,33 @@ function sync(){ // alle Eingabefelder auf den Stand der Einstellungen bringen
 }
 
 /* ---------- Export ---------- */
-function tcx(rec,elapsed,dist){
-  const iso=t=>new Date(t).toISOString(),ps=rec.filter(r=>r.p!=null);
-  const pts=rec.map(r=>`<Trackpoint><Time>${iso(r.t)}</Time><DistanceMeters>${r.d.toFixed(1)}</DistanceMeters>`+
+/* Grenzen der Runden: jeder gefahrene Abschnitt des Plans wird eine Runde, ohne Plan bleibt es eine */
+function lapCuts(rec,laps){
+  const at=[0];
+  for(const [,e0] of laps||[]){const i=rec.findIndex(x=>x.e>=e0);if(i>at[at.length-1]+1&&i<rec.length-1)at.push(i)} // Runden mit 0 oder 1 Messpunkt zählen nicht
+  return at;
+}
+function tcx(rec,elapsed,dist,laps){
+  const iso=t=>new Date(t).toISOString();
+  const pt=r=>`<Trackpoint><Time>${iso(r.t)}</Time><DistanceMeters>${r.d.toFixed(1)}</DistanceMeters>`+
     (r.h?`<HeartRateBpm><Value>${Math.round(r.h)}</Value></HeartRateBpm>`:'')+
     (r.c!=null?`<Cadence>${Math.min(254,Math.round(r.c))}</Cadence>`:'')+
-    `<Extensions><TPX xmlns="http://www.garmin.com/xmlschemas/ActivityExtension/v2">${r.v!=null?`<Speed>${(r.v/3.6).toFixed(2)}</Speed>`:''}<Watts>${Math.max(0,Math.round(r.p||0))}</Watts></TPX></Extensions></Trackpoint>`).join('\n');
-  const cal=Math.min(65535,kcal(ps.reduce((a,r)=>a+r.p,0)/1000));
+    `<Extensions><TPX xmlns="http://www.garmin.com/xmlschemas/ActivityExtension/v2">${r.v!=null?`<Speed>${(r.v/3.6).toFixed(2)}</Speed>`:''}<Watts>${Math.max(0,Math.round(r.p||0))}</Watts></TPX></Extensions></Trackpoint>`;
+  const at=lapCuts(rec,laps),kj=a=>a.reduce((s,r)=>s+(r.p||0),0)/1000,all=Math.min(65535,kcal(kj(rec)));let used=0;
+  const lap=(from,k)=>{
+    const end=k+1<at.length?at[k+1]:rec.length,a=rec.slice(from,end),last=k+1===at.length,one=at.length===1;
+    const sec=one?elapsed:(last?Math.max(elapsed,rec[rec.length-1].e+1):rec[end].e)-(k?rec[from].e:0),m=one?dist:(last?Math.max(dist,rec[rec.length-1].d):rec[end].d)-(k?rec[from].d:0);
+    const cal=last?all-used:Math.min(all-used,kcal(kj(a)));used+=cal;
+    const hs=one?[]:a.filter(x=>x.h).map(x=>x.h);
+    return `<Lap StartTime="${iso(a[0].t)}"><TotalTimeSeconds>${Math.round(sec)}</TotalTimeSeconds><DistanceMeters>${Math.max(0,m).toFixed(1)}</DistanceMeters><Calories>${cal}</Calories>`+
+      (hs.length?`<AverageHeartRateBpm><Value>${Math.round(hs.reduce((x,y)=>x+y,0)/hs.length)}</Value></AverageHeartRateBpm><MaximumHeartRateBpm><Value>${Math.round(Math.max(...hs))}</Value></MaximumHeartRateBpm>`:'')+
+      `<Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>\n${a.map(pt).join('\n')}\n</Track></Lap>`;
+  };
   return `<?xml version="1.0" encoding="UTF-8"?>
-<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Biking"><Id>${iso(rec[0].t)}</Id><Lap StartTime="${iso(rec[0].t)}"><TotalTimeSeconds>${Math.round(elapsed)}</TotalTimeSeconds><DistanceMeters>${dist.toFixed(1)}</DistanceMeters><Calories>${cal}</Calories><Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod><Track>
-${pts}
-</Track></Lap></Activity></Activities></TrainingCenterDatabase>`;
+<TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Biking"><Id>${iso(rec[0].t)}</Id>${at.map(lap).join('')}</Activity></Activities></TrainingCenterDatabase>`;
 }
 const nameOf=t=>{const d=new Date(t),z=n=>String(n).padStart(2,'0');return`Kickr_${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}.tcx`};
-const exportTcx=(rec,elapsed,dist)=>exportFile(nameOf(rec[0].t),tcx(rec,elapsed,dist),'application/vnd.garmin.tcx+xml','Die Fahrt ist im Tab „Fahrten“ gesichert. Öffne sie dort und tippe auf „Für Safari kopieren“.');
+const exportTcx=(rec,elapsed,dist,laps)=>exportFile(nameOf(rec[0].t),tcx(rec,elapsed,dist,laps),'application/vnd.garmin.tcx+xml','Die Fahrt ist im Tab „Fahrten“ gesichert. Öffne sie dort und tippe auf „Für Safari kopieren“.');
 async function exportFile(name,text,mime,hint){ // true, wenn die Datei übergeben wurde
   let reason='Teilen wird nicht unterstützt';
   if(IOS){
@@ -2448,7 +2479,7 @@ async function exportFile(name,text,mime,hint){ // true, wenn die Datei übergeb
   a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   return true;
 }
-$('save').onclick=()=>exportTcx(rec,elapsed,dist);
+$('save').onclick=()=>exportTcx(rec,elapsed,dist,laps);
 
 /* ---------- Fahrten im Browser sichern ---------- */
 const RIDE='fahrt-',rn=x=>x==null?null:Math.round(x);
@@ -2473,8 +2504,21 @@ function storeRide(key,o){
 const SUM='verlauf';
 const sums=()=>{try{const v=JSON.parse(localStorage.getItem(SUM));return v&&typeof v==='object'?v:{}}catch(e){return{}}};
 const setSums=v=>{try{localStorage.setItem(SUM,JSON.stringify(v))}catch(e){}};
-const sumRow=(o,p,h,kj)=>({el:o.el,di:o.di,p,h,kj,...(typeof o.n==='string'&&o.n?{n:o.n.slice(0,40)}:{})});
+/* x.s: Belastung (TSS) der Fahrt, x.b: Watt pro Herzschlag. b gibt es nur für ruhige, gleichmäßige Fahrten ab 25 Minuten,
+   ohne die ersten 5 Minuten, denn nur die lassen sich miteinander vergleichen. null heißt: geprüft, passt nicht. */
+function extra(a,plan,ftp){ // a: Messpunkte mit e, p, h
+  const P=a.filter(x=>x.p!=null).map(x=>x.p),np=npOf(P),l=loadOf(np,P.length,ftp||cfg.ftp),D=a.filter(x=>x.e>=300&&x.p>0&&x.h);
+  let b=null;
+  if(!plan&&np&&D.length>=1200){
+    const p=D.reduce((s,x)=>s+x.p,0)/D.length,h=D.reduce((s,x)=>s+x.h,0)/D.length;
+    if(h<=.8*cfg.maxHR&&np/(P.reduce((s,x)=>s+x,0)/P.length)<1.1)b=Math.round(p/h*1000)/1000;
+  }
+  return{s:l?Math.round(l.tss):null,b};
+}
+const rowsOf=o=>o.r.map(x=>({e:x[1],p:x[2],h:x[4]}));
+const sumRow=(o,p,h,kj)=>({el:o.el,di:o.di,p,h,kj,...(o.x||{}),...(typeof o.n==='string'&&o.n?{n:o.n.slice(0,40)}:{})});
 function addSum(o,v=sums()){
+  o={...o,x:extra(rowsOf(o),o.pl,o.ftp)};
   const mean=i=>{const q=o.r.map(x=>x[i]).filter(x=>x!=null);return q.length?Math.round(q.reduce((a,b)=>a+b,0)/q.length):null};
   v[o.t0]=sumRow(o,mean(2),mean(4),Math.round(o.r.reduce((a,x)=>a+(x[2]||0),0)/1000));return v;
 }
@@ -2511,7 +2555,7 @@ function keep(force){
   if(gone||rec.length<30||(rec.length===keptN&&force!==true)||(trainer&&trainer.kind==='demo'))return;
   try{
     const o=packHead(rec,elapsed,dist);if(!storeRide(RIDE+o.t0,packText(o)))return;
-    const s=stats(),v=sums();v[o.t0]=sumRow(o,s.n?Math.round(s.p/s.n):null,s.hn?Math.round(s.h/s.hn):null,Math.round(s.p/1000));setSums(v);
+    const s=stats(),v=sums();o.x=extra(rec,usedPlan,cfg.ftp);v[o.t0]=sumRow(o,s.n?Math.round(s.p/s.n):null,s.hn?Math.round(s.h/s.hn):null,Math.round(s.p/1000));setSums(v);
     keptN=rec.length;saved=true;
   }catch(e){}
 }
@@ -2610,13 +2654,14 @@ function parseTcx(text){
 let newPlans=0;
 const took=n=>[n&&`${n} ${n===1?'Fahrt':'Fahrten'}`,newPlans&&`${newPlans} ${newPlans===1?'Training':'Trainings'}`].filter(Boolean).join(' und ');
 function importText(text){ // gibt die Zahl neuer Fahrten zurück
-  let list;
-  if(/^\s*[{[]/.test(text)){const j=JSON.parse(text);list=Array.isArray(j.fahrten)?j.fahrten:[j];
-    const v=sums();for(const[t,x]of Object.entries(j.verlauf||{}))if(!v[t]&&Number.isFinite(+t)&&x&&['el','di','kj'].every(k=>Number.isFinite(x[k]))&&['p','h'].every(k=>x[k]===null||Number.isFinite(x[k])))v[t]={el:x.el,di:x.di,kj:x.kj,p:x.p,h:x.h,...(typeof x.n==='string'&&x.n?{n:x.n.slice(0,40)}:{})};setSums(v);
+  let list,n=0; // n zählt auch ältere Fahrten mit, von denen nur die Zusammenfassung kommt
+  if(/^\s*[{[]/.test(text)){const j=JSON.parse(text);if(j.einstellungen&&!run)offer=readCfg(j.einstellungen);list=Array.isArray(j.fahrten)?j.fahrten:[j];
+    const v=sums(),full=new Set(list.map(o=>String(o&&o.t0)));for(const[t,x]of Object.entries(j.verlauf||{}))if(!v[t]&&Number.isFinite(+t)&&x&&['el','di','kj'].every(k=>Number.isFinite(x[k]))&&['p','h'].every(k=>x[k]===null||Number.isFinite(x[k])))v[t]={el:x.el,di:x.di,kj:x.kj,p:x.p,h:x.h,...('s' in x?{s:Number.isFinite(x.s)?x.s:null,b:Number.isFinite(x.b)?x.b:null}:{}),...(typeof x.n==='string'&&x.n?{n:x.n.slice(0,40)}:{})},n+=!full.has(t);
+    for(const t in v){const x=j.verlauf&&j.verlauf[t];if(x&&!('s' in v[t])&&Number.isFinite(x.s)){v[t].s=x.s;v[t].b=Number.isFinite(x.b)?x.b:null}} // Belastung nachtragen, die nur das andere Gerät noch kennt
+    setSums(v);
     if(Array.isArray(j.trainings)){const ls=plans(),neu=j.trainings.map(cleanPlan).filter(p=>p&&!ls.some(x=>x.n===p.n));if(neu.length&&setPlans([...ls,...neu]))newPlans+=neu.length}}
   else list=[parseTcx(text)];
   if(!list.every(goodRide))throw new Error('Datei nicht lesbar');
-  let n=0;
   for(const o of list.sort((a,b)=>a.t0-b.t0)){
     const near=rideKeys().find(k=>Math.abs(+k.slice(RIDE.length)-o.t0)<60000);
     if(near)continue;
@@ -2626,13 +2671,38 @@ function importText(text){ // gibt die Zahl neuer Fahrten zurück
   }
   return n;
 }
-function imported(n){openRide=null;rides();learnSoon();const t=took(n);say(t?t+' übernommen.':'Nichts Neues dabei, das ist alles schon da.');newPlans=0;ui()}
+function imported(n){openRide=null;rides();learnSoon();const t=took(n);say(t?t+' übernommen.':offer?'Neue Fahrten sind nicht dabei, aber andere Einstellungen.':'Nichts Neues dabei, das ist alles schon da.');newPlans=0;ui();if(offer)scrollTo(0,0)}
 $('file').onchange=async()=>{
   let n=0;const bad=[];
   for(const x of $('file').files)try{n+=importText(await x.text())}catch(e){bad.push(`${x.name}: ${why(e)}`)}
   const t=took(n);$('file').value='';imported(n);if(bad.length)say((t?t+' übernommen. ':'')+'Nicht gelesen: '+bad.join('. '),true);
 };
-const backupText=()=>JSON.stringify({app:'kickr-ergo',version:1,trainings:plans(),verlauf:sums(),fahrten:rideKeys().map(readRide).filter(goodRide)});
+/* Einstellungen, die zur Person gehören und auf jedem Gerät gleich sein sollen. Größe, Farben und Strecke bleiben je Gerät. */
+const MINE={ftp:['FTP',50,600],maxHR:['Maximalpuls',120,230],hrT:['Ziel-Puls',90,225],hrMax:['Höchstens Watt',50,800],hrMin:['Mindestens Watt',30,400],hrWarm:['Einfahren',0,60],mpc:['Vorausschauend regeln'],guard:['Entlasten'],auto:['Automatisch pausieren'],beep:['Töne'],fields:['Werte in der Live-Ansicht'],charts:['Diagramme']};
+const myCfg=()=>Object.fromEntries(Object.keys(MINE).map(k=>[k,cfg[k]]));
+let offer=null; // Einstellungen aus einer Sicherung, die sich von denen hier unterscheiden
+function readCfg(v){
+  if(!v||typeof v!=='object')return null;const o={};
+  for(const k in MINE){
+    const [,lo,hi]=MINE[k];let x=v[k];
+    if(lo!==undefined){if(!Number.isFinite(x)||x<lo||x>hi)continue;x=Math.round(x)}
+    else if(k==='fields'){if(!Array.isArray(x)||!x.length)continue;x=cleanFields(x)}
+    else if(k==='charts'){if(!x||typeof x!=='object')continue;x=cleanCharts(x)}
+    else if(typeof x!=='boolean')continue;
+    if(JSON.stringify(x)!==JSON.stringify(cfg[k]))o[k]=x;
+  }
+  return Object.keys(o).length?o:null;
+}
+function offerUi(){ // Karte: abweichende Einstellungen erst nach einem Tippen übernehmen
+  if(!offer)return null;
+  const el=node('section','remind'),bar=node('div','bar'),btn=(l,c,fn)=>{const b=node('button',c,l);b.type='button';b.onclick=fn;bar.append(b)};
+  const txt2=k=>{const n=MINE[k][0],x=offer[k];return MINE[k].length>1?`${n} ${cfg[k]} → ${x}`:typeof x==='boolean'?`${n} ${x?'an':'aus'}`:n};
+  el.append(node('h2','','Einstellungen auch übernehmen?'),node('p','','Auf dem anderen Gerät ist anders eingestellt: '+Object.keys(offer).map(txt2).join(', ')+'.'));
+  btn('Übernehmen','primary',()=>{Object.assign(cfg,offer);offer=null;store();sync();for(const k of ['guard','auto','beep','mpc'])if($(k))$(k).checked=cfg[k];ui();rides();redraw();say('Einstellungen übernommen.')});
+  btn('Nicht übernehmen','',()=>{offer=null;rides()});
+  el.append(bar);return el;
+}
+const backupText=()=>JSON.stringify({app:'kickr-ergo',version:1,trainings:plans(),einstellungen:myCfg(),verlauf:sums(),fahrten:rideKeys().map(readRide).filter(goodRide)});
 /* Erinnerung an die Sicherung: ab 5 Fahrten, die neuer sind als die letzte Sicherung */
 const REMIND=5,WHERE=IOS&&navigator.bluetooth?'in Bluefy':'in diesem Browser';
 const bk=()=>{try{const v=JSON.parse(localStorage.getItem('gesichert'));return v&&typeof v==='object'?v:{}}catch(e){return{}}};
@@ -2649,7 +2719,7 @@ async function saveAll(){
   if(tab==='rides'&&openRide===null)rides();
 }
 async function copyAll(){
-  try{await navigator.clipboard.writeText(backupText());say('Alle Fahrten kopiert. Öffne diese Seite in Safari, Tab „Fahrten“, und tippe dort auf „Einfügen“.')}
+  try{await navigator.clipboard.writeText(backupText());say('Alle Fahrten, Trainings und Einstellungen kopiert. Öffne die App auf dem anderen Gerät oder in Safari und tippe dort im Tab „Fahrten“ auf „Einfügen“.')}
   catch(e){say('Kopieren nicht möglich: '+why(e),true)}
 }
 function remindUi(){ // Karte über der Liste oder null
@@ -2666,17 +2736,15 @@ function remindUi(){ // Karte über der Liste oder null
 }
 function backupUi(show){
   const el=$('backup');el.innerHTML='';if(!show)return;
-  const bar=node('div','bar'),btn=(l,fn)=>{const b=node('button','',l);b.onclick=fn;bar.append(b)};
-  const h=node('h2','','Sichern und importieren');
-  if(rideKeys().length){
-    btn('Alle Fahrten sichern',saveAll);
-    if(IOS)btn('Alle kopieren',copyAll);
-  }
-  btn('Datei importieren',()=>$('file').click());
+  const box=(title,text)=>{const bar=node('div','bar');el.append(node('h2','',title),bar,node('p','lab',text));return(l,fn)=>{const b=node('button','',l);b.type='button';b.onclick=fn;bar.append(b)}};
+  let btn=box('Mit anderem Gerät abgleichen','Auf dem einen Gerät „Alle kopieren“, auf dem anderen „Einfügen“. Mit derselben Apple-ID teilen sich iPhone und iPad die Zwischenablage, wenn sie nah beieinander liegen. Fahrten, Trainings und Einstellungen kommen mit, nichts wird doppelt.');
+  if(rideKeys().length||plans().length)btn('Alle kopieren',copyAll);
   btn('Einfügen',async()=>{let t;try{t=await navigator.clipboard.readText()}catch(e){say('Die Zwischenablage ist gesperrt: '+why(e),true);return}
     try{imported(importText(t))}catch(e){say('In der Zwischenablage liegen keine Fahrten.',true)}});
-  const last=bk().am,p=node('p','lab',(last?`Zuletzt gesichert: ${day(last)}. `:'')+'Die Sicherung enthält auch deine gespeicherten Trainings. Importieren kannst du eine Sicherung dieser App oder TCX-Dateien, zum Beispiel aus Strava oder Garmin.');
-  el.append(h,bar,p);
+  const last=bk().am;
+  btn=box('Als Datei sichern und importieren',(last?`Zuletzt gesichert: ${day(last)}. `:'')+'Die Sicherung enthält auch deine Trainings und Einstellungen. Importieren kannst du eine Sicherung dieser App oder TCX-Dateien, zum Beispiel aus Strava oder Garmin.');
+  if(rideKeys().length)btn('Alle Fahrten sichern',saveAll);
+  btn('Datei importieren',()=>$('file').click());
 }
 const DF={},df=(k,o)=>DF[k]=DF[k]||new Intl.DateTimeFormat('de-DE',o); // das Anlegen ist teuer, das Formatieren nicht
 const day=t=>{const same=new Date(t).getFullYear()===new Date().getFullYear();return df(same?'d':'y',{weekday:'short',day:'numeric',month:'long',...(same?{}:{year:'numeric'})}).format(t)};
@@ -2684,22 +2752,88 @@ const hour=t=>df('h',{hour:'2-digit',minute:'2-digit'}).format(t);
 const rideName2=(t,x)=>x.n||'Fahrt um '+hour(t);
 const node=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
 const PAGE=50;let openRide=null,listN=PAGE,listY=0;
+/* ---------- Verlauf über Wochen ---------- */
+let weekBy='el',weekAt=null;
+const monday=t=>{const d=new Date(t);return new Date(d.getFullYear(),d.getMonth(),d.getDate()-(d.getDay()+6)%7).getTime()};
+const addDays=(t,n)=>{const d=new Date(t);return new Date(d.getFullYear(),d.getMonth(),d.getDate()+n).getTime()}; // über die Zeitumstellung hinweg richtig
+function weeksOf(ts,v,n){ // die letzten n Wochen, älteste zuerst
+  const out=[];let m=monday(now());for(let i=0;i<n;i++){out.unshift({t:m,n:0,el:0,s:0,kj:0,est:false});m=addDays(m,-7)}
+  const at=new Map(out.map(w=>[w.t,w]));
+  for(const t of ts){
+    const w=at.get(monday(t)),x=v[t];if(!w)continue;
+    w.n++;w.el+=x.el;w.kj+=x.kj;
+    if(x.s!=null)w.s+=x.s;else if(x.p){w.s+=x.el/3600*(x.p/cfg.ftp)**2*100;w.est=true} // ohne Messwerte aus dem Schnitt geschätzt
+  }
+  return out;
+}
+const span=t=>{const a=new Date(t),b=new Date(addDays(t,6)),m=d=>df('mk',{month:'short'}).format(d);return a.getMonth()===b.getMonth()?`${a.getDate()}. bis ${b.getDate()}. ${m(b)}`:`${a.getDate()}. ${m(a)} bis ${b.getDate()}. ${m(b)}`};
+const nice=x=>{const p=10**Math.floor(Math.log10(x)),q=x/p;return(q<=1?1:q<=2?2:q<=3?3:q<=4?4:q<=5?5:q<=6?6:q<=8?8:10)*p};
+function weeksUi(ts,v){
+  if(!ts.length)return null;
+  const W=weeksOf(ts,v,12);if(!W.some(w=>w.n))return null;
+  const sect=node('section','glass weeks'),head=node('div','wkhead'),tabs=node('div','tabs');
+  for(const [k,l] of [['el','Stunden'],['s','TSS']]){const b=node('button','',l);b.type='button';b.setAttribute('aria-pressed',weekBy===k);b.onclick=()=>{weekBy=k;rides()};tabs.append(b)}
+  head.append(node('h3','','Letzte 12 Wochen'),tabs);
+  const val=w=>weekBy==='el'?w.el/3600:w.s,top=nice(Math.max(weekBy==='el'?1:50,...W.map(val))),show=x=>weekBy==='el'?dec(x,x<10&&x%1?1:0):String(Math.round(x));
+  const plot=node('div','wkplot');
+  for(const f of [1,.5,0]){const g=node('i');g.style.bottom=f*100+'%';g.append(node('span','',show(top*f)));plot.append(g)}
+  const bars=node('div','wkbars'),names=node('div','wknames'),info=node('p','wkinfo');
+  if(!W.some(w=>w.t===weekAt))weekAt=W[11].t;
+  const pick=w=>{
+    weekAt=w.t;[...bars.children].forEach((b,i)=>b.setAttribute('aria-pressed',W[i].t===w.t));
+    info.textContent='';info.append(node('b','',w.t===W[11].t?'Diese Woche':span(w.t)),node('span','',w.n?`${w.n} ${w.n===1?'Fahrt':'Fahrten'}, ${dec(w.el/3600,1)} Stunden, ${w.est?'etwa ':''}${Math.round(w.s)} TSS, ${big(kcal(w.kj))} kcal`:'keine Fahrt'));
+  };
+  let mon=-1;
+  for(const w of W){
+    const b=node('button'),u=node('u'),x=val(w);b.type='button';u.style.height=x?Math.max(1.5,x/top*100)+'%':'0';b.append(u);
+    b.setAttribute('aria-label',`${span(w.t)}: ${show(x)} ${weekBy==='el'?'Stunden':'TSS'}`);b.onclick=()=>pick(w);bars.append(b);
+    const d=new Date(w.t),n=node('span','',d.getMonth()!==mon?df('mk',{month:'short'}).format(d).replace('.',''):'');mon=d.getMonth();names.append(n);
+  }
+  plot.append(bars);pick(W.find(w=>w.t===weekAt));sect.append(head,plot,names,info);
+  if(W.some(w=>w.est))sect.append(node('p','lab','„Etwa“: Bei älteren Fahrten ohne Messwerte ist der TSS aus dem Durchschnitt geschätzt, also eher zu niedrig.'));
+  return[sect,baseUi(ts.filter(t=>v[t].b&&t>=addDays(monday(now()),-25*7)).reverse(),v)];
+}
+/* Watt pro Herzschlag über ruhige Fahrten: steigt der Wert, wird die Grundlage besser */
+function baseUi(ts,v){
+  const el=node('section','glass weeks');el.append(node('h3','','Watt pro Herzschlag, ruhige Fahrten'));
+  if(ts.length<3){el.append(node('p','lab',`Erscheint ab 3 ruhigen Fahrten, bisher ${ts.length===1?'ist es eine':ts.length?'sind es '+ts.length:'keine'}. Es zählen Fahrten ohne Intervalle ab 25 Minuten mit höchstens ${Math.floor(.8*cfg.maxHR)} Schlägen im Schnitt.`));return el}
+  const c=node('canvas');c.setAttribute('role','img');const info=node('p','wkinfo'),ys=ts.map(t=>v[t].b),d2=x=>dec(x,2);
+  let lo=Math.floor((Math.min(...ys)-.02)*10)/10,hi=Math.ceil((Math.max(...ys)+.02)*10)/10;if(hi-lo<.2)hi=Math.round((lo+.2)*10)/10;
+  const mean=a=>a.reduce((x,y)=>x+y,0)/a.length,k=Math.min(3,ts.length>>1),chg=(mean(ys.slice(-k))/mean(ys.slice(0,k))-1)*100;
+  c.setAttribute('aria-label',`${ts.length} Fahrten, zuerst ${d2(ys[0])}, zuletzt ${d2(ys[ys.length-1])}`);
+  let at=ts.length-1;
+  const say2=()=>{info.textContent='';info.append(node('b','',d2(ys[at])),node('span','',`${day(ts[at])}, ${v[ts[at]].p} W bei Puls ${v[ts[at]].h}`))};
+  const place=()=>{const S=textScale(),w=c.clientWidth;return{S,w,h:Math.round(150*S),X:t=>40*S+8+(w-40*S-22)*(ts.length>1?(t-ts[0])/(ts[ts.length-1]-ts[0]):0),Y:y=>12*S+(1-(y-lo)/(hi-lo))*(150*S-42*S)}};
+  const paint=()=>{
+    const {S,w,h,X,Y}=place();if(!w)return;const r=devicePixelRatio||1,g=c.getContext('2d'),css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+    c.style.height=h+'px';c.width=Math.round(w*r);c.height=Math.round(h*r);g.scale(r,r);g.font=`${14*S}px system-ui,-apple-system,sans-serif`;
+    for(const y of [lo,(lo+hi)/2,hi]){g.strokeStyle=css('--line');g.lineWidth=1;g.beginPath();g.moveTo(40*S,Math.round(Y(y))+.5);g.lineTo(w,Math.round(Y(y))+.5);g.stroke();g.fillStyle=css('--dim');g.fillText(d2(y),0,Y(y)+5*S)}
+    g.strokeStyle=css('--ist');g.lineWidth=2;g.lineJoin='round';g.beginPath();ts.forEach((t,i)=>i?g.lineTo(X(t),Y(ys[i])):g.moveTo(X(t),Y(ys[i])));g.stroke();
+    ts.forEach((t,i)=>{g.fillStyle=css('--glass');g.beginPath();g.arc(X(t),Y(ys[i]),(i===at?8:6)*S,0,7);g.fill();g.fillStyle=i===at?css('--text'):css('--ist');g.beginPath();g.arc(X(t),Y(ys[i]),(i===at?6:4)*S,0,7);g.fill()});
+    const f=t=>df('dm',{day:'numeric',month:'short'}).format(t);g.fillStyle=css('--dim');g.fillText(f(ts[0]),40*S,h-5);g.textAlign='right';g.fillText(f(ts[ts.length-1]),w,h-5);
+  };
+  c.onclick=e=>{const x=e.offsetX,{X}=place();at=ts.reduce((a,t,i)=>Math.abs(X(t)-x)<Math.abs(X(ts[a])-x)?i:a,0);say2();paint()};
+  el.append(c,info,node('p','lab',(Math.abs(chg)<1.5?'Seit Beginn praktisch unverändert.':`Zuletzt ${dec(Math.abs(chg),0)} % ${chg>0?'höher':'niedriger'} als am Anfang.`)+' Höher ist besser: mehr Leistung beim gleichen Puls. Einzelne Tage schwanken durch Müdigkeit, Wärme oder Schlaf.'));
+  say2();el.paint=paint;requestAnimationFrame(paint);return el;
+}
+const paintBase=()=>{for(const e of $('list').children)if(e.paint)e.paint()};
 function rides(){
   const list=$('list'),detail=$('detail');list.innerHTML=detail.innerHTML='';backupUi(openRide===null);dotUi();
   const v=sums();let add=false; // ältere Fahrten ohne Zusammenfassung ergänzen
-  for(const k of rideKeys())if(!v[k.slice(RIDE.length)]){const o=readRide(k);if(o&&Array.isArray(o.r)&&o.r.length){addSum(o,v);add=true}}
+  for(const k of rideKeys())if(!v[k.slice(RIDE.length)]||!('s' in v[k.slice(RIDE.length)])){const o=readRide(k);if(o&&Array.isArray(o.r)&&o.r.length){addSum(o,v);add=true}}
   if(add)setSums(v);
   if(openRide!==null&&!v[openRide]){openRide=null;backupUi(true)}
   if(openRide!==null)return showRide(openRide,v[openRide]);
   openRide=null;
   const ts=Object.keys(v).map(Number).filter(t=>!(run&&rec.length&&rec[0].t===t)).sort((a,b)=>b-a);
   const head=node('div','sect'),tb=node('button','theme');tb.type='button';head.append(node('h2','top','Fahrten'),tb);list.append(head);themeUi();
-  if(!ts.length){list.append(node('p','lab','Noch keine Fahrten. Jede Fahrt ab 30 Sekunden erscheint hier von selbst.'));return}
-  const card=remindUi();if(card)list.append(card);
+  if(!ts.length){const oc=offerUi();if(oc)list.append(oc);list.append(node('p','lab','Noch keine Fahrten. Jede Fahrt ab 30 Sekunden erscheint hier von selbst.'));return}
+  const card=remindUi();if(card)list.append(card);const oc=offerUi();if(oc)list.append(oc);
   const tot=ts.reduce((a,t)=>({el:a.el+v[t].el,di:a.di+v[t].di,kj:a.kj+v[t].kj}),{el:0,di:0,kj:0});
   const f=node('div','glass facts');
   for(const [x,l] of [[ts.length,ts.length===1?'Fahrt':'Fahrten'],[dec(tot.el/3600,1),'Stunden'],[big(kcal(tot.kj)),'Kalorien']]){const q=node('div');q.append(node('b','',x),node('span','lab',l));f.append(q)}
   list.append(f);
+  const w=weeksUi(ts,v);if(w)list.append(...w);
   let mon='',box;
   for(const t of ts.slice(0,listN)){
     const x=v[t],b=node('button','ride'),m=df('m',{month:'long',year:'numeric'}).format(t),cell=(c,p,q)=>{const e=node('span',c);e.append(node('b','',p),node('small','',q));return e};
@@ -2720,7 +2854,7 @@ function showRide(t,x){
     const a=unpack(o),c=node('canvas');c.setAttribute('role','img');c.setAttribute('aria-label','Verlauf von Leistung und Puls');
     const box=node('div','glass'),rep=node('div');rep.style.cssText='display:grid;gap:16px';rep.innerHTML=reportHtml(a,!!o.pl,Number.isFinite(o.ftp)?o.ftp:cfg.ftp,o.el,o.di,cleanLaps(o.lp));
     box.append(c);el.append(box,rep);plot(c,thin(a,500),false);
-    btn('TCX sichern',()=>exportTcx(a,o.el,o.di));
+    btn('TCX sichern',()=>exportTcx(a,o.el,o.di,cleanLaps(o.lp)));
     if(/Bluefy/i.test(navigator.userAgent)||(IOS&&navigator.bluetooth))btn('Für Safari kopieren',()=>copyLink(o));
   }else{
     const f=node('div','glass facts');
@@ -2752,7 +2886,7 @@ async function importLink(){ // Fahrt aus einem kopierten Link übernehmen
   }catch(e){say('Der Link enthält keine lesbare Fahrt. Bitte noch einmal vollständig kopieren.',true)}
 }
 addEventListener('beforeunload',e=>{if(!saved)e.preventDefault()});
-addEventListener('resize',()=>tab==='rides'?openRide!==null&&rides():redraw());
+addEventListener('resize',()=>tab==='rides'?openRide!==null?rides():paintBase():redraw());
 for(const m of WIN){const b=node('button','',m||'Alles');b.type='button';b.setAttribute('aria-label',m?`Letzte ${m} Minuten`:'Ganze Fahrt');b.onclick=()=>{cfg.win=m;store();winUi();draw()};$('wins').append(b)}
 winUi();
 fullUi(false);$('fullbtn').onclick=()=>fullUi(!fullOn);$('chart').addEventListener('click',e=>{if(e.target.closest('button'))return;if(fullOn)ctlTap();else if(e.target===$('cv')&&rec.length>1)fullUi(true)});
@@ -2811,7 +2945,7 @@ function home(){
 }
 addEventListener('hashchange',()=>{if(location.hash==='#start'){home();if(run||elapsed)showTab('live')}else importLink()});
 async function boot(){
-  note(`Seite geladen, Version ${VER}, Geräte merken ${canRecall()?'ja':'nein'}`);
+  note(`Seite geladen, Version ${VER}, Geräte merken ${canRecall()?'ja':'nein'}, Offline-Speicher ${navigator.serviceWorker?'ja':'nein'}, Netz ${navigator.onLine===false?'nein':'ja'}`);
   const o=openEnd();
   if(o&&o.go&&now()-(o.t0+o.r[o.r.length-1][0]*1000)<5*60e3){ // die Seite wurde mitten in der Fahrt neu geladen
     if(await otherTab()){elsewhere=true;ui();say('Deine Fahrt läuft schon in einem anderen Tab. Schließ diesen Tab und wechsle dorthin.',true);return}

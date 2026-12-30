@@ -23,6 +23,14 @@ Hältst du beim Fahren an, pausiert die Fahrt nach gut 4 Sekunden ohne Trittfreq
 
 Nach Intervallen, eigenen Trainings und dem FTP-Test zeigt die Auswertung jeden Abschnitt mit Watt, Puls und Trittfrequenz.
 
+Im Tab „Fahrten“ stehen Stunden und Belastung (TSS) der letzten 12 Wochen und die Watt pro Herzschlag der ruhigen Fahrten: ohne Intervalle, ab 25 Minuten, bis 80 % des Maximalpulses, ohne die ersten 5 Minuten.
+
+Der TCX-Export enthält je Trainingsabschnitt eine Runde.
+
+Zum Abgleich zweier Geräte auf dem einen „Alle kopieren“, auf dem anderen „Einfügen“. Abweichende Einstellungen übernimmt die App erst nach Rückfrage.
+
+Ohne Internet lässt sich die Seite in Bluefy nicht neu laden. Eine schon offene Seite läuft weiter.
+
 Die Fahrten liegen nur im Browser. Ab 5 ungesicherten Fahrten erinnert die App im Tab „Fahrten“ an die Sicherung.
 
 Die Live-Ansicht zeigt eine gezeichnete Strecke: Belastungen sind Anstiege, Pausen Abfahrten. Tippen vergrößert sie, unter „Anzeige anpassen“ lässt sie sich ausschalten. Ihr Tempo ist aus Leistung und Steigung berechnet und wird nicht aufgezeichnet.
