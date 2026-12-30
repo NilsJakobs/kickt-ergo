@@ -53,6 +53,8 @@ Die App schätzt deine FTP aus dem Verhältnis von Leistung und Puls der letzten
 
 Liegt der Puls in einem Intervall mindestens 10 Schläge über dem üblichen Wert, werden die Belastungen in Schritten von 3 % leichter, höchstens um 15 %. Abschaltbar in den Einstellungen.
 
-Echte Strecken: Eine GPX-Datei (geplant oder gefahren, zum Beispiel aus Komoot, Strava oder Garmin) wird im Tab „Training“ unter „Strecke“ geladen. Gespeichert werden nur Länge, Höhen und Fahrzeiten, keine Koordinaten. Standzeiten fallen heraus: Stellen, an denen man mindestens 8 s lang unter 3 km/h bleibt, und Lücken durch automatische Pausen.
+Echte Strecken: Eine GPX-Datei (geplant oder gefahren, zum Beispiel aus Komoot, Strava oder Garmin) wird im Tab „Training“ unter „Strecke“ geladen. Der Kartenverlauf bleibt auf dem Gerät und geht nur mit der FIT-Datei, dem Safari-Link und der Sicherung hinaus. Standzeiten fallen heraus: Stellen, an denen man mindestens 8 s lang unter 3 km/h bleibt, und Lücken durch automatische Pausen.
 
 Das Tempo folgt aus Leistung, Gewicht und Steigung. Die Zielwatt ergeben sich aus Steigung, virtuellem Gang (24 Gänge) und Trittfrequenz und gehen als Leistungsvorgabe an den Kickr. Verglichen wird mit der letzten oder besten Fahrt oder mit der Zeit aus der Datei.
+
+Fahrten auf einer echten Strecke lassen sich als FIT-Datei mit Karte sichern. Sie ist als virtuelle Fahrt gekennzeichnet (`sub_sport` 58), damit Strava sie nicht als Ausfahrt draußen wertet. Eine TCX-Datei kann das nicht ausdrücken und enthält deshalb nie Koordinaten. Strecken, die vor Version 37 geladen wurden, bekommen ihre Karte, wenn man dieselbe GPX-Datei noch einmal lädt.

@@ -511,7 +511,7 @@ body[data-tab=live] main{overflow-anchor:none}
       <div id="rolist"></div>
       <div class="bar"><button type="button" id="roadd">GPX-Datei laden</button></div>
       <input type="file" id="rofile" multiple hidden>
-      <p class="lab" id="rohelp">Geht mit GPX-Dateien aus Komoot, Strava, Garmin und anderen, geplant oder gefahren. Halte an Ampeln werden herausgerechnet. Koordinaten speichert die App nicht, nur Länge, Höhen und Fahrzeiten.</p>
+      <p class="lab" id="rohelp">Geht mit GPX-Dateien aus Komoot, Strava, Garmin und anderen, geplant oder gefahren. Halte an Ampeln werden herausgerechnet. Der Kartenverlauf bleibt auf deinem Gerät, bis du eine Fahrt mit Karte weitergibst.</p>
       <div id="rofoe" hidden><p class="lab">Vergleichen mit</p><div class="tabs" id="foes"></div></div>
       <div class="group">
         <label class="check"><span>Automatisch schalten<small>Hält dich bei etwa 85 U/min. Aus: Du schaltest selbst mit + und − oder am Zwift Ride.</small></span><input type="checkbox" id="autog"></label>
@@ -660,7 +660,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=36;
+const VER=37;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -1440,15 +1440,30 @@ function courseOf(c){if(c.mode==='route')return[]; // Verlauf zum Zeichnen, auch
 }
 const segW=(g,t)=>g.a+(g.b-g.a)*Math.min(1,Math.max(0,t/g.d));
 /* ---------- Echte Strecken aus GPX-Dateien ----------
-   Gespeichert werden nur Länge und Höhen, keine Koordinaten: {id, n, len, st, h:[Höhe in dm alle st Meter], g:{file,last,best}}
+   {id, n, len, st, h:[Höhe in dm alle st Meter], c:Verlauf für die Karte, g:{file,last,best}}. c bleibt auf dem Gerät und geht nur mit
+   der FIT-Datei, dem Safari-Link und der Sicherung hinaus. Strecken aus Version 36 haben noch kein c.
    g: Fahrzeiten zum Vergleich in Sekunden, alle 100 m ein Wert. */
 let routeMem=null;
 const okTimes=a=>Array.isArray(a)&&a.length>3&&a.length<5000&&a.every((x,i)=>Number.isFinite(x)&&x>=0&&(!i||x>=a[i-1]));
+function packLine(p){ // [[Breite,Länge],…] als kurzer Text, auf etwa 1 m genau (Polyline-Verfahren)
+  let t='',a=0,b=0;const put=v=>{v=v<0?~(v<<1):v<<1;while(v>=32){t+=String.fromCharCode((32|(v&31))+63);v>>>=5}t+=String.fromCharCode(v+63)};
+  for(const [la,lo] of p){const x=Math.round(la*1e5),y=Math.round(lo*1e5);put(x-a);put(y-b);a=x;b=y}return t;
+}
+function readLine(t){ // null, wenn der Text nicht stimmt
+  const o=[];let i=0,a=0,b=0;const get=()=>{let v=0,k=0,c;do{c=t.charCodeAt(i++)-63;if(!(c>=0&&c<64)||k>30)throw 0;v|=(c&31)<<k;k+=5}while(c>=32);return v&1?~(v>>1):v>>1};
+  try{while(i<t.length){a+=get();b+=get();if(Math.abs(a)>9e6||Math.abs(b)>18e6)return null;o.push([a/1e5,b/1e5])}}catch(e){return null}return o;
+}
+const lines=new WeakMap();
+function posAt(R,d){ // [Breite, Länge] nach d Metern oder null
+  if(!R||!R.c)return null;let l=lines.get(R);if(!l)lines.set(R,l=readLine(R.c));if(!l)return null;
+  const x=Math.max(0,Math.min(l.length-1.0001,d/R.st)),i=Math.floor(x),w=x-i;return[l[i][0]+(l[i+1][0]-l[i][0])*w,l[i][1]+(l[i+1][1]-l[i][1])*w];
+}
 function cleanRoute(o){
   if(!o||typeof o!=='object'||typeof o.id!=='string'||!/^[\w-]{3,40}$/.test(o.id)||typeof o.n!=='string'||!(o.len>=500&&o.len<=5e5)||!(o.st>=10&&o.st<=200))return null;
   if(!Array.isArray(o.h)||Math.abs(o.h.length-1-o.len/o.st)>1.01||!o.h.every(x=>Number.isFinite(x)&&x>-6000&&x<95000))return null;
   const g={};for(const k of ['file','last','best'])if(o.g&&okTimes(o.g[k]))g[k]=o.g[k].map(Math.round);
-  return{id:o.id,n:o.n.trim().slice(0,60)||'Strecke',len:o.len,st:o.st,h:o.h.map(Math.round),g};
+  const l=typeof o.c==='string'&&o.c.length<2e5?readLine(o.c):null;
+  return{id:o.id,n:o.n.trim().slice(0,60)||'Strecke',len:o.len,st:o.st,h:o.h.map(Math.round),...(l&&l.length===o.h.length?{c:o.c}:{}),g};
 }
 function routes(){if(!routeMem)try{routeMem=(JSON.parse(localStorage.getItem('strecken'))||[]).map(cleanRoute).filter(Boolean)}catch(e){routeMem=[]}return routeMem}
 function setRoutes(l){try{localStorage.setItem('strecken',JSON.stringify(l));routeMem=l;return true}catch(e){say('Der Speicher ist voll. Lösche zuerst eine alte Strecke.',true);return false}}
@@ -1470,12 +1485,12 @@ function trackOf(p){ // p: [{la,lo,h,t}] → [{d,h,t}] mit bereinigter Strecke u
     if(j>i+1&&p[j].t-p[j-1].t>=HALT)continue; // eine Lücke zählt nur für sich selbst
     const dt=p[j].t-p[i].t;if(dt>=HALT&&haver(p[i],p[j])<CRAWL*dt)for(let k=i;k<j;k++)stop[k]=1;
   }
-  const o=[{d:0,h:p[0].h,t:0}];let d=0,t=0,last=p[0];
+  const o=[{d:0,h:p[0].h,t:0,la:p[0].la,lo:p[0].lo}];let d=0,t=0,last=p[0];
   for(let i=0;i<n-1;){
     let j=i+1;const st=stop[i];if(st)while(j<n-1&&stop[j])j++;
     const m=haver(st?p[i]:last,p[j]);
     if(st){const dt=p[j].t-p[i].t,go=Math.min(dt,m/(dt>=Math.max(HALT,4*every)&&j===i+1?usual:3));halt+=dt-go;t+=go}else if(timed){const dt=p[j].t-p[i].t,go=dt>=Math.max(HALT,4*every)?Math.min(dt,m/usual):dt;halt+=dt-go;t+=go}
-    if(m>=2||st){d+=m;last=p[j];o.push({d,h:p[j].h,t})}
+    if(m>=2||st){d+=m;last=p[j];o.push({d,h:p[j].h,t,la:last.la,lo:last.lo})}
     i=j;
   }
   return{a:o,timed,halt};
@@ -1496,12 +1511,12 @@ function parseGpx(text){
   const sg=50/step,rad=Math.ceil(sg*3);h=h.map((_,i)=>{let s=0,w=0;for(let j=Math.max(0,i-rad);j<=Math.min(n,i+rad);j++){const e=Math.exp(-(((j-i)/sg)**2)/2);s+=h[j]*e;w+=e}return s/w}); // Glättung über rund 100 m
   const el=n=>[...x.getElementsByTagNameNS('*',n)].map(e=>one(e,'name')).find(Boolean),name=el('trk')||el('rte')||el('metadata')||'Strecke';
   const g={};if(timed&&a[a.length-1].t>30){const v=len/a[a.length-1].t;if(v>1.5&&v<25)g.file=Array.from({length:Math.floor(len/100)+1},(_,i)=>Math.round(at(a,i*100,'t')))}
-  return{r:cleanRoute({id:'s'+now().toString(36)+Math.random().toString(36).slice(2,6),n:name,len:Math.round(len*10)/10,st:step,h:h.map(e=>Math.round(e*10)),g}),halt:timed?Math.round(halt):0};
+  return{r:cleanRoute({id:'s'+now().toString(36)+Math.random().toString(36).slice(2,6),n:name,len:Math.round(len*10)/10,st:step,h:h.map(e=>Math.round(e*10)),c:packLine(h.map((_,i)=>[at(a,i*step,'la'),at(a,i*step,'lo')])),g}),halt:timed?Math.round(halt):0};
 }
-let newRoutes=0;
+let newRoutes=0,newMaps=0;
 function addRoute(o){ // gleiche Strecke nicht doppelt ablegen, neue Vergleichszeiten übernehmen
   const l=routes(),k=l.find(x=>x.id===o.id||(Math.abs(x.len-o.len)<1&&x.h.length===o.h.length&&x.h.every((h,i)=>Math.abs(h-o.h[i])<2)));
-  if(k){const g={...o.g,...k.g};if(o.g.best&&k.g.best&&o.g.best.at(-1)<k.g.best.at(-1)&&o.g.best.length>=k.g.best.length)g.best=o.g.best;if(JSON.stringify(g)===JSON.stringify(k.g))return k;const m={...k,g};return setRoutes(l.map(x=>x===k?m:x))?m:k}
+  if(k){const g={...o.g,...k.g};if(o.g.best&&k.g.best&&o.g.best.at(-1)<k.g.best.at(-1)&&o.g.best.length>=k.g.best.length)g.best=o.g.best;const map=!k.c&&o.c;if(!map&&JSON.stringify(g)===JSON.stringify(k.g))return k;const m={...k,...(map?{c:o.c}:{}),g};if(!setRoutes(l.map(x=>x===k?m:x)))return k;if(map)newMaps++;return m}
   if(l.length>=40){say('Es sind schon 40 Strecken gespeichert. Lösche zuerst eine.',true);return null}
   if(!setRoutes([o,...l]))return null;newRoutes++;return o;
 }
@@ -1735,7 +1750,7 @@ function ui(){
   document.body.classList.toggle('riding',run);document.body.classList.toggle('byhr',h);
   resumeUi();linksUi();devUi();recallUi();$('demo').hidden=!!trainer;
   $('skip').hidden=!run||!(act&&!testing()||warming());$('skip').textContent=!act?'Einfahren beenden':m==='test'&&segs[segI].k==='wu'?'Stufen starten':'Nächster Abschnitt';
-  $('save').hidden=$('reset').hidden=!rec.length||run;
+  $('save').hidden=$('reset').hidden=!rec.length||run;txt('save',liveMap()?'Für Strava speichern, mit Karte':'TCX speichern');
   $('seg').hidden=!act&&!timed()&&!warming()&&!onRoad();$('steps').hidden=m==='test';
   document.querySelectorAll('[data-d]').forEach(b=>{const d=+b.dataset.d,v=h?Math.sign(d)*(Math.abs(d)>5?5:1):m==='route'?Math.sign(d)*(Math.abs(d)>5?3:1):d;
     b.textContent=(v>0?'+':'−')+Math.abs(v);b.setAttribute('aria-label',m==='route'?`${Math.abs(v)} ${Math.abs(v)>1?'Gänge':'Gang'} ${v>0?'schwerer':'leichter'}`:`${Math.abs(v)} ${h?'Schläge':'Watt'} ${v>0?'mehr':'weniger'}`)});
@@ -1778,11 +1793,11 @@ function routeUi(){
   if(ks.length)for(const [k,t] of [...ks.map(k=>[k,k==='file'?'Zeit der Datei':FOE[k]+' Fahrt']),['','Niemand']]){const b=node('button','',t);b.type='button';b.setAttribute('aria-pressed',(R.g[cfg.foe]?cfg.foe:'')===k);b.onclick=()=>{cfg.foe=k;store();ui()};$('foes').append(b)}
 }
 async function routeFiles(fs){
-  const bad=[];let last=null,halt=0;newRoutes=0;
+  const bad=[];let last=null,halt=0;newRoutes=newMaps=0;
   for(const x of fs)try{const t=await x.text();if(!/<gpx[\s>]/i.test(t))throw new Error(/<TrainingCenter/.test(t)?'das ist eine TCX-Datei, für Strecken brauchst du GPX':'das ist keine GPX-Datei');const o=parseGpx(t),R=addRoute(o.r);if(R){last=R;halt=o.halt}}catch(e){bad.push(`${x.name}: ${why(e)}`)}
   if(last){cfg.route=last.id;if(!last.g[cfg.foe])cfg.foe=['last','best','file'].find(k=>last.g[k])||'last';store()}
   $('rofile').value='';ui();
-  if(bad.length)say('Nicht gelesen: '+bad.join('. '),true);else if(last)say(!newRoutes?'Diese Strecke hast du schon.':newRoutes>1?`${newRoutes} Strecken geladen.`:`„${last.n}“ geladen.${halt>=30?` ${hhmm(halt).replace(/^0 Minuten$/,'Unter 1 Minute')} Stand herausgerechnet.`:''}`);newRoutes=0;
+  if(bad.length)say('Nicht gelesen: '+bad.join('. '),true);else if(last)say(!newRoutes?newMaps?'Karte zur Strecke ergänzt. Deine Zeiten bleiben erhalten.':'Diese Strecke hast du schon.':newRoutes>1?`${newRoutes} Strecken geladen.`:`„${last.n}“ geladen.${halt>=30?` ${hhmm(halt).replace(/^0 Minuten$/,'Unter 1 Minute')} Stand herausgerechnet.`:''}`);newRoutes=0;
 }
 const MODE={route:'Strecke',manual:'Feste Leistung',interval:'Intervalle',hr:'Nach Puls',test:'FTP-Test',custom:'Eigenes Training'};
 function heroUi(){
@@ -2738,12 +2753,48 @@ function tcx(rec,elapsed,dist,laps,R){
   return `<?xml version="1.0" encoding="UTF-8"?>
 <TrainingCenterDatabase xmlns="http://www.garmin.com/xmlschemas/TrainingCenterDatabase/v2"><Activities><Activity Sport="Biking"><Id>${iso(rec[0].t)}</Id>${at.map(lap).join('')}</Activity></Activities></TrainingCenterDatabase>`;
 }
+/* FIT-Datei für Fahrten auf einer echten Strecke: enthält die Karte und ist als virtuelle Fahrt gekennzeichnet (sub_sport 58).
+   Nur daran erkennt Strava, dass du nicht draußen warst. Eine TCX-Datei kann das nicht ausdrücken, sie bekommt deshalb nie Koordinaten. */
+const FT={en:[1,0,255],u8:[1,2,255],u16:[2,132,65535],s32:[4,133,0x7fffffff],u32:[4,134,0xffffffff],u32z:[4,140,0]};
+function fit(rec,elapsed,dist,laps,R){
+  const out=[],put=(v,n)=>{for(let i=0;i<n;i++){out.push(v&255);v=Math.floor(v/256)}},EP=631065600;
+  const kinds={};
+  const msg=(id,num,f)=>{ // f: [[Feldnummer, Typ, Wert],…], Typ 'txt' für Text; die Beschreibung steht einmal vor der ersten Nachricht
+    if(!kinds[id]){kinds[id]=1;out.push(64|id,0,0);put(num,2);out.push(f.length);for(const [k,t,v] of f)t==='txt'?out.push(k,v.length+1,7):out.push(k,FT[t][0],FT[t][1])}
+    out.push(id);
+    for(const [,t,v] of f){if(t==='txt'){for(const c of v)out.push(c.charCodeAt(0)&127);out.push(0);continue}
+      const [n,,no]=FT[t];let x=v==null||!Number.isFinite(v)?no:Math.round(v);if(x!==no&&t!=='s32')x=Math.max(0,Math.min(no-1,x));if(x<0)x+=4294967296;put(x,n)}
+  };
+  const T=[];let last=0;for(const x of rec){last=Math.max(last+1,Math.round(x.t/1000)-EP);T.push(last)}
+  const semi=v=>v==null?null:v*2147483648/180,mean=a=>a.length?a.reduce((p,q)=>p+q,0)/a.length:null,most=a=>a.length?a.reduce((p,q)=>Math.max(p,q)):null;
+  const sums=(a)=>{const P=a.filter(x=>x.p!=null).map(x=>Math.max(0,x.p)),H=a.filter(x=>x.h).map(x=>x.h),C=a.filter(x=>x.c>0).map(x=>x.c),V=a.filter(x=>x.v!=null).map(x=>x.v/3.6);return{kj:P.reduce((p,q)=>p+q,0)/1000,p:mean(P),pm:most(P),h:mean(H),hm:most(H),c:mean(C),cm:most(C),vm:most(V)}};
+  const end=T[T.length-1]+1,N=rec.length,at=lapCuts(rec,laps);
+  msg(0,0,[[0,'en',4],[1,'u16',255],[2,'u16',1],[3,'u32z',1],[4,'u32',T[0]],[8,'txt','Kickr Ergo']]);
+  const ev=(t,k)=>msg(1,21,[[253,'u32',t],[0,'en',0],[1,'en',k]]);ev(T[0],0);
+  rec.forEach((x,i)=>{
+    if(i&&(x.t-rec[i-1].t)/1000-(x.e-rec[i-1].e)>5){ev(T[i-1],4);ev(T[i],0)} // Pause
+    const g=posAt(R,x.d);
+    msg(2,20,[[253,'u32',T[i]],[0,'s32',g&&semi(g[0])],[1,'s32',g&&semi(g[1])],[2,'u16',R?(hAt(R,x.d)+500)*5:null],[3,'u8',x.h||null],[4,'u8',x.c],[5,'u32',x.d*100],[6,'u16',x.v==null?null:x.v/3.6*1000],[7,'u16',x.p==null?null:Math.max(0,x.p)]]);
+  });
+  ev(end,4);
+  at.forEach((from,k)=>{
+    const fin=k+1===at.length,to=fin?N:at[k+1],a=rec.slice(from,to),q=sums(a),e=(fin?Math.max(elapsed,rec[N-1].e+1):rec[to].e)-(k?rec[from].e:0),m=(fin?Math.max(dist,rec[N-1].d):rec[to].d)-(k?rec[from].d:0),t1=fin?end:T[to];
+    msg(3,19,[[254,'u16',k],[253,'u32',t1],[0,'en',9],[1,'en',1],[2,'u32',T[from]],[7,'u32',(t1-T[from])*1000],[8,'u32',e*1000],[9,'u32',m*100],[11,'u16',kcal(q.kj)],[15,'u8',q.h],[16,'u8',q.hm],[17,'u8',q.c],[18,'u8',q.cm],[19,'u16',q.p],[20,'u16',q.pm],[25,'en',2],[39,'en',58]]);
+  });
+  const q=sums(rec),tm=Math.max(elapsed,rec[N-1].e+1),D=Math.max(dist,rec[N-1].d),p0=posAt(R,rec[0].d);
+  msg(4,18,[[254,'u16',0],[253,'u32',end],[0,'en',8],[1,'en',1],[2,'u32',T[0]],[3,'s32',p0&&semi(p0[0])],[4,'s32',p0&&semi(p0[1])],[5,'en',2],[6,'en',58],[7,'u32',(end-T[0])*1000],[8,'u32',tm*1000],[9,'u32',D*100],[11,'u16',kcal(q.kj)],[14,'u16',D/tm*1000],[15,'u16',q.vm==null?null:q.vm*1000],[16,'u8',q.h],[17,'u8',q.hm],[18,'u8',q.c],[19,'u8',q.cm],[20,'u16',q.p],[21,'u16',q.pm],[22,'u16',R?climb(R)-climb(R,Math.min(R.len,D)):null],[25,'u16',0],[26,'u16',at.length],[28,'en',0]]);
+  msg(5,34,[[253,'u32',end],[0,'u32',tm*1000],[1,'u16',1],[2,'en',0],[3,'en',26],[4,'en',1],[5,'u32',end-new Date((end+EP)*1000).getTimezoneOffset()*60]]);
+  const crc=a=>{const K=[0,0xCC01,0xD801,0x1400,0xF001,0x3C00,0x2800,0xE401,0xA001,0x6C00,0x7800,0xB401,0x5000,0x9C01,0x8801,0x4400];let c=0;for(const b of a){let t=K[c&15];c=(c>>4)&0xFFF^t^K[b&15];t=K[c&15];c=(c>>4)&0xFFF^t^K[b>>4]}return c};
+  const n=out.length,head=[14,32,2132&255,2132>>8,n&255,(n>>8)&255,(n>>16)&255,(n>>>24)&255,46,70,73,84],hc=crc(head);head.push(hc&255,hc>>8);
+  const file=new Uint8Array(n+16);file.set(head);file.set(out,14);const c=crc(file.subarray(0,n+14));file[n+14]=c&255;file[n+15]=c>>8;return file;
+}
 const nameOf=t=>{const d=new Date(t),z=n=>String(n).padStart(2,'0');return`Kickr_${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}_${z(d.getHours())}-${z(d.getMinutes())}.tcx`};
 const exportTcx=(rec,elapsed,dist,laps,R)=>exportFile(nameOf(rec[0].t),tcx(rec,elapsed,dist,laps,R),'application/vnd.garmin.tcx+xml','Die Fahrt ist im Tab „Fahrten“ gesichert. Öffne sie dort und tippe auf „Für Safari kopieren“.');
+const exportFit=(rec,elapsed,dist,laps,R)=>exportFile(nameOf(rec[0].t).replace(/tcx$/,'fit'),fit(rec,elapsed,dist,laps,R),'application/octet-stream','Die Fahrt ist im Tab „Fahrten“ gesichert. Öffne sie dort und tippe auf „Für Safari kopieren“.');
 async function exportFile(name,text,mime,hint){ // true, wenn die Datei übergeben wurde
   let reason='Teilen wird nicht unterstützt';
   if(IOS){
-    if(navigator.share)for(const [n,type] of [[name,'application/octet-stream'],[name,'application/xml'],[name+'.txt','text/plain']]){
+    if(navigator.share)for(const [n,type] of [[name,'application/octet-stream'],...(typeof text==='string'?[[name,'application/xml'],[name+'.txt','text/plain']]:[[name,'application/vnd.ant.fit']])]){
       const file=new File([text],n,{type});
       if(navigator.canShare&&!navigator.canShare({files:[file]})){reason='Dateityp abgelehnt';continue}
       try{await navigator.share({files:[file]});return true}
@@ -2755,7 +2806,8 @@ async function exportFile(name,text,mime,hint){ // true, wenn die Datei übergeb
   a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
   return true;
 }
-$('save').onclick=()=>exportTcx(rec,elapsed,dist,laps,road.r);
+const liveMap=()=>{const R=road.r&&(routeById(road.r.id)||road.r);return R&&R.c?R:null};
+$('save').onclick=()=>{const R=liveMap();R?exportFit(rec,elapsed,dist,laps,R):exportTcx(rec,elapsed,dist,laps,road.r)};
 
 /* ---------- Fahrten im Browser sichern ---------- */
 const RIDE='fahrt-',rn=x=>x==null?null:Math.round(x);
@@ -2843,11 +2895,12 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)keep()});
 const b64=u=>{let t='';for(let i=0;i<u.length;i+=8192)t+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
 const through=async(u,S,f)=>new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new S(f))).arrayBuffer());
 async function copyLink(o){
+  const R=o.ro&&routeById(o.ro.id);if(R&&R.c)o={...o,rt:{...R,g:{}}}; // Safari kennt die Strecke sonst nicht
   const link=(async()=>location.origin+location.pathname+'#fahrt='+b64(await through(new TextEncoder().encode(JSON.stringify(o)),CompressionStream,'deflate-raw')))();
   try{
     if(window.ClipboardItem&&IOS)await navigator.clipboard.write([new ClipboardItem({'text/plain':link.then(t=>new Blob([t],{type:'text/plain'}))})]);
     else await navigator.clipboard.writeText(await link);
-    say('Link kopiert. Öffne Safari, füge ihn in die Adresszeile ein und tippe dort auf „TCX sichern“.');
+    say('Link kopiert. Öffne Safari, füge ihn in die Adresszeile ein und tippe dort auf „'+(o.rt?'Für Strava, mit Karte':'TCX sichern')+'“.');
   }catch(e){ // Zwischenablage gesperrt: Text zum Selbstkopieren
     prompt('Bitte alles markieren und kopieren, dann in Safari öffnen:',await link);
   }
@@ -3195,7 +3248,10 @@ function showRide(t,x){
     const a=unpack(o),c=node('canvas');c.setAttribute('role','img');c.setAttribute('aria-label','Verlauf von Leistung und Puls');
     const box=node('div','glass'),rep=node('div');rep.style.cssText='display:grid;gap:16px';rep.innerHTML=reportHtml(a,!!o.pl,Number.isFinite(o.ftp)?o.ftp:cfg.ftp,o.el,o.di,cleanLaps(o.lp));
     box.append(c);el.append(box,rep);plot(c,thin(a,500),false);
-    btn('TCX sichern',()=>exportTcx(a,o.el,o.di,cleanLaps(o.lp),o.ro&&routeById(o.ro.id)));
+    const R=o.ro&&routeById(o.ro.id);
+    if(R&&R.c)btn('Für Strava, mit Karte',()=>exportFit(a,o.el,o.di,cleanLaps(o.lp),R));
+    btn(R&&R.c?'TCX ohne Karte':'TCX sichern',()=>exportTcx(a,o.el,o.di,cleanLaps(o.lp),R));
+    if(R)el.append(node('p','lab',R.c?'Die Datei mit Karte ist eine FIT-Datei und als virtuelle Fahrt gekennzeichnet. Sie zeigt die ganze Strecke, auch wenn sie vor deiner Haustür beginnt.':'Für die Karte fehlt noch der Verlauf. Lade die GPX-Datei dieser Strecke im Tab „Training“ noch einmal, dann kannst du die Fahrt mit Karte sichern.'));
     if(/Bluefy/i.test(navigator.userAgent)||(IOS&&navigator.bluetooth))btn('Für Safari kopieren',()=>copyLink(o));
   }else{
     const f=node('div','glass facts');
@@ -3222,8 +3278,9 @@ async function importLink(){ // Fahrt aus einem kopierten Link übernehmen
     const u=Uint8Array.from(atob(m[1].replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
     const o=JSON.parse(new TextDecoder().decode(await through(u,DecompressionStream,'deflate-raw')));
     if(!goodRide(o))throw 0;
+    let map=false;if(o.rt){const c=cleanRoute(o.rt),R=c&&addRoute(c);newRoutes=newMaps=0;if(R){o.ro={...o.ro,id:R.id};map=!!R.c}delete o.rt}
     o.op=0;storeRide(RIDE+o.t0,o);setSums(addSum(o));openRide=o.t0;history.replaceState(null,'',location.pathname+location.search);
-    showTab('rides');say('Fahrt übernommen. Tippe unten auf „TCX sichern“.');
+    showTab('rides');say(`Fahrt übernommen. Tippe unten auf „${map?'Für Strava, mit Karte':'TCX sichern'}“.`);
   }catch(e){say('Der Link enthält keine lesbare Fahrt. Bitte noch einmal vollständig kopieren.',true)}
 }
 addEventListener('beforeunload',e=>{if(!saved)e.preventDefault()});
