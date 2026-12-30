@@ -60,3 +60,7 @@ Das Tempo folgt aus Leistung, Gewicht und Steigung. Die Zielwatt ergeben sich au
 Fahrten auf einer echten Strecke lassen sich als FIT-Datei mit Karte sichern. Sie ist als virtuelle Fahrt gekennzeichnet (`sub_sport` 58), damit Strava sie nicht als Ausfahrt draußen wertet. Eine TCX-Datei kann das nicht ausdrücken und enthält deshalb nie Koordinaten. Strecken, die vor Version 37 geladen wurden, bekommen ihre Karte, wenn man dieselbe GPX-Datei noch einmal lädt.
 
 Strava: Im Tab „Training“ unter „Strecke“ lassen sich eigene Ausfahrten direkt aus Strava wählen. Dafür legt man unter strava.com/settings/api eine eigene App an (Strava-Abo nötig, Authorization Callback Domain `nilsjakobs.github.io`) und trägt Client-ID und Client Secret einmal in der App ein. Beides liegt nur im Speicher des Browsers, nie in diesem Repository oder in der Sicherung. Die App liest nur (`read`, `activity:read_all`). Strecken aus Strava werden spätestens nach 7 Tagen entfernt und neu geholt, die eigenen Fahrzeiten bleiben.
+
+Die Streckenauswahl lässt sich nach Kilometern und Höhenmetern filtern: immer bei Strava, bei gespeicherten Strecken ab 6 Stück.
+
+„Nach Puls fahren“ auf einer Strecke: Der Pulsregler gibt die Watt vor, die Steigung bestimmt nur das Tempo. Geschaltet wird dann nicht, + und − ändern den Ziel-Puls.

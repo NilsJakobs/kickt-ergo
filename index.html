@@ -362,6 +362,9 @@ body[data-tab=live] main{overflow-anchor:none}
 .ro i svg{display:block;width:100%;height:100%}
 .ro b{align-self:end;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ro .lab{align-self:start}
+#stlist{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.flt[hidden]{display:none}
+#stbox .group.flt input{text-align:right}
 #stbox{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 #stbox[hidden]{display:none}
 #stbox h3{font-size:calc(16px*var(--t));font-weight:650}
@@ -525,7 +528,8 @@ body[data-tab=live] main{overflow-anchor:none}
       <p class="lab" id="rohelp">Geht mit GPX-Dateien aus Komoot, Strava, Garmin und anderen, geplant oder gefahren. Aus Strava kannst du deine Ausfahrten auch direkt wählen. Halte an Ampeln werden herausgerechnet. Der Kartenverlauf bleibt auf deinem Gerät, bis du eine Fahrt mit Karte weitergibst.</p>
       <div id="rofoe" hidden><p class="lab">Vergleichen mit</p><div class="tabs" id="foes"></div></div>
       <div class="group">
-        <label class="check"><span>Automatisch schalten<small>Hält dich bei etwa 85 U/min. Aus: Du schaltest selbst mit + und − oder am Zwift Ride.</small></span><input type="checkbox" id="autog"></label>
+        <label class="check"><span>Nach Puls fahren<small>Die App hält deinen Ziel-Puls. Die Steigung ändert dann nur dein Tempo, nicht die Watt.</small></span><input type="checkbox" id="rohr"></label>
+        <label class="check" id="autogl"><span>Automatisch schalten<small>Hält dich bei etwa 85 U/min. Aus: Du schaltest selbst mit + und − oder am Zwift Ride.</small></span><input type="checkbox" id="autog"></label>
         <label class="one"><span>Dein Gewicht<small>in kg, bestimmt das Tempo am Berg</small></span><input type="number" id="kg" min="35" max="180" inputmode="numeric"></label>
       </div>
     </div>
@@ -671,7 +675,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=38;
+const VER=39;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -735,7 +739,7 @@ const limit=(p,ms)=>{let t;return Promise.race([p,new Promise((_,no)=>t=setTimeo
 const fmt=s=>{s=Math.max(0,Math.round(s));const h=s/3600|0,m=(s%3600)/60|0,x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
 
 /* ---------- Einstellungen ---------- */
-const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,adapt:true,kg:75,autog:true,route:'',foe:'last',blocks:[],fields:null,charts:null,win:10,theme:'dark',auto:true,zoom:1,scene:!matchMedia('(prefers-reduced-motion:reduce)').matches};
+const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,adapt:true,kg:75,autog:true,roHr:false,route:'',foe:'last',blocks:[],fields:null,charts:null,win:10,theme:'dark',auto:true,zoom:1,scene:!matchMedia('(prefers-reduced-motion:reduce)').matches};
 let cfg={...DEF};
 try{cfg={...DEF,...JSON.parse(localStorage.getItem('kickr-ergo')||'{}')}}catch(e){}
 const store=()=>{try{localStorage.setItem('kickr-ergo',JSON.stringify(cfg))}catch(e){}};
@@ -1283,12 +1287,13 @@ $('demo').onclick=()=>{
 };
 
 /* Pulsvorgabe: fest oder aus dem Intervallplan, k Sekunden in der Zukunft */
-const hrMode=()=>cfg.mode==='hr'||((cfg.mode==='interval'||cfg.mode==='custom')&&cfg.ivH);
+const roHr=()=>cfg.mode==='route'&&cfg.roHr,hrFree=()=>cfg.mode==='hr'||roHr(),roGear=()=>onRoad()&&!cfg.roHr; // roGear: der Widerstand folgt der Steigung
+const hrMode=()=>hrFree()||((cfg.mode==='interval'||cfg.mode==='custom')&&cfg.ivH);
 const isPlan=()=>cfg.mode==='interval'||cfg.mode==='test'||cfg.mode==='custom';
 const inPlan=()=>isPlan()&&segs.length>0;
 const testing=()=>cfg.mode==='test'&&inPlan()&&segs[segI].k==='st';
 let warmOn=false; // sanfter Start: der Ziel-Puls steigt von 30 Schlägen darunter gleichmäßig an
-const warming=(t=elapsed)=>cfg.mode==='hr'&&warmOn&&t<cfg.hrWarm*60;
+const warming=(t=elapsed)=>hrFree()&&warmOn&&t<cfg.hrWarm*60;
 function goal(k=0){
   let g=cfg.hrT;
   if(warming(elapsed+k)){const from=Math.max(80,g-30);g=from+(g-from)*(elapsed+k)/(cfg.hrWarm*60)}
@@ -1565,6 +1570,7 @@ function roadStep(dt,n){ // Tempo, Steigung, Gang und Sollwert fortschreiben
   const R=road.r,p=live.p==null?0:watts(3)||0,M=cfg.kg+9;let left=Math.min(dt,30);
   while(left>0){const h=Math.min(.25,left);left-=h;road.v=Math.max(0,Math.min(28,road.v+(p/Math.max(road.v,2)-(road.v>.05||p>20?roadF(road.v,slopeAt(R,dist)):Math.min(0,roadF(0,slopeAt(R,dist)))))/M*h));dist=Math.min(R.len,dist+road.v*h)}
   road.gs+=(slopeAt(R,dist+road.v*2)-road.gs)*(1-Math.exp(-dt/4));
+  if(roHr()){if(dist>=R.len-.5)roadEnd();return} // Watt kommen vom Pulsregler
   const c=live.c!=null?live.c:p>20?CAD:0;road.cad+=(c-road.cad)*(1-Math.exp(-dt/.6));
   if(c>40&&p>20)road.pf+=(p-road.pf)*(1-Math.exp(-dt/12));
   if(cfg.autog){
@@ -1593,8 +1599,8 @@ function roadKeep(done){ // diese Fahrt als Vergleich ablegen
 }
 function roadEnd(){
   const g=foe(),d=g&&g.length>=Math.floor(road.r.len/100)?Math.round(elapsed-g.at(-1)):null;
-  dist=road.r.len;const s=Math.floor(elapsed);if(s>lastSample){lastSample=s;rec.push({t:now(),e:s,p:live.p,c:live.c,h:live.h,v:road.v*3.6,d:dist,w:road.tgt,t2:null});saved=false}
-  roadKeep(true);road.done=true;beep(1175,500);pause();cfg.mode='manual';
+  dist=road.r.len;const s=Math.floor(elapsed);if(s>lastSample){lastSample=s;rec.push({t:now(),e:s,p:live.p,c:live.c,h:live.h,v:road.v*3.6,d:dist,w:target(),t2:hrMode()?goal():null});saved=false}
+  roadKeep(true);road.done=true;beep(1175,500);pause();cfg.mode='manual';hr.w=null;hr.alarm='';
   say(`Ziel erreicht nach ${fmt(Math.floor(elapsed))}`+(d===null?'.':`, ${d===0?'genau so schnell wie':fmt(Math.abs(d))+(d<0?' schneller als':' langsamer als')} ${{last:'deine letzte Fahrt',best:'deine beste Fahrt',file:road.r.s?'deine Ausfahrt':'die Zeit aus der Datei'}[cfg.foe]}.`));ui();
 }
 /* ---------- Belastungen an den Puls anpassen ----------
@@ -1632,7 +1638,7 @@ function easeStep(){ // einmal je Sekunde während der Fahrt
   else if(d<lim/2&&ease<1&&elapsed-easeAt>=EASE.back){ease=Math.min(1,Math.round((ease+EASE.step)*100)/100);easeAt=elapsed;apply();say2(ease<1?'Dein Puls hat sich beruhigt.':'Dein Puls hat sich beruhigt, wieder nach Plan.')}
 }
 const easeNew=(v=1)=>{ease=v;easeAt=0;easeHold=false};
-function target(){if(onRoad())return clamp(road.r?road.tgt:.6*cfg.ftp);if(hrMode())return clamp(hr.w===null?hrClamp(cfg.hrMin):hrClamp(hr.w));return isPlan()&&segs[segI]?clamp(segW(segs[segI],segT)*easeFor(segs[segI])+offset):clamp(cfg.watt)}
+function target(){if(roGear())return clamp(road.r?road.tgt:.6*cfg.ftp);if(hrMode())return clamp(hr.w===null?hrClamp(cfg.hrMin):hrClamp(hr.w));return isPlan()&&segs[segI]?clamp(segW(segs[segI],segT)*easeFor(segs[segI])+offset):clamp(cfg.watt)}
 function apply(){if(trainer)setWant(run?(low?Math.max(range.min,Math.round(target()/2)):target()):'free')}
 /* Automatische Pause. Maßgeblich ist die Trittfrequenz: der Kickr meldet auch beim Treten immer wieder 3 bis 4 s lang 0 W.
    Die Sekunden im Stand fallen aus der Aufzeichnung, Zeit und Intervall gehen auf den Moment des Anhaltens zurück. */
@@ -1656,7 +1662,7 @@ function watchMove(n){
   if(!trainer||!(live.c!=null?live.c>=30:live.p>=20)){moving=0;return}
   moving=moving||n;if(n-moving<(live.c!=null?800:2000))return;
   start(true);if(!run)return;
-  if(cfg.guard&&live.c!=null&&live.c<60&&!onRoad()){low=true;apply()} // mit halbem Widerstand anrollen
+  if(cfg.guard&&live.c!=null&&live.c<60&&!roGear()){low=true;apply()} // mit halbem Widerstand anrollen
   beep(784,220);
 }
 let lock=null;
@@ -1676,7 +1682,7 @@ function start(auto){
     if(elapsed===0){const R=routeById(cfg.route);if(!R){say('Lade zuerst eine Strecke, zum Beispiel eine GPX-Datei aus Komoot.',true);return}roadNew(R)}
     else if(!road.r){cfg.mode='manual'}
   }
-  if(elapsed===0){warmOn=cfg.mode==='hr'&&cfg.hrWarm>0;durDone=false;const p=activePlan();rideName=cfg.mode==='test'?'FTP-Test':cfg.mode==='route'?road.r.n.slice(0,40):p?p.n:'';if(cfg.mode==='route')usedPlan=true;else road.r=null}
+  if(elapsed===0){warmOn=hrFree()&&cfg.hrWarm>0;durDone=false;const p=activePlan();rideName=cfg.mode==='test'?'FTP-Test':cfg.mode==='route'?road.r.n.slice(0,40):p?p.n:'';if(cfg.mode==='route')usedPlan=true;else road.r=null}
   if(isPlan()&&elapsed===0){segs=plan();segI=0;segT=0;offset=0;easeNew();if(!segs.length){say('Bitte mindestens einen Abschnitt mit Minuten eintragen.',true);return}usedPlan=true;laps=[[segs[0].n,0]]}
   if($('msg').className==='err')say('Fahrt läuft.');
   run=true;armed=0;moving=0;still=null;last=now();note(`Fahrt ${elapsed?'geht weiter bei '+fmt(elapsed):'gestartet'} (${{manual:'Watt',hr:'Puls',interval:'Intervalle',custom:'eigenes Training',test:'FTP-Test',route:'Strecke'}[cfg.mode]||cfg.mode})`);rateNew();rateAt=last;low=false;lowAt=0;wake();apply();ui();
@@ -1721,7 +1727,7 @@ function tick(){ // läuft per Timer und bei jedem Messwert, damit es auch im Hi
       for(const k of [3,2,1])if(left+dt>k&&left<=k)beep(784,120);
     }
     if(warmOn&&!warming()){warmOn=false;ui()}
-    if((cfg.guard||testing())&&live.c!=null&&!onRoad()){
+    if((cfg.guard||testing())&&live.c!=null&&!roGear()){
       if(!low&&live.c<45){lowAt=lowAt||n;if(n-lowAt>2500){low=true;lowAt=0;apply()}}
       else if(low&&live.c>=60){low=false;apply()}
       else lowAt=0;
@@ -1780,14 +1786,14 @@ function ui(){
   $('save').hidden=$('reset').hidden=!rec.length||run;txt('save',liveMap()?'Für Strava speichern, mit Karte':'TCX speichern');
   $('seg').hidden=!act&&!timed()&&!warming()&&!onRoad();$('steps').hidden=m==='test';
   document.querySelectorAll('[data-d]').forEach(b=>{const d=+b.dataset.d,v=h?Math.sign(d)*(Math.abs(d)>5?5:1):m==='route'?Math.sign(d)*(Math.abs(d)>5?3:1):d;
-    b.textContent=(v>0?'+':'−')+Math.abs(v);b.setAttribute('aria-label',m==='route'?`${Math.abs(v)} ${Math.abs(v)>1?'Gänge':'Gang'} ${v>0?'schwerer':'leichter'}`:`${Math.abs(v)} ${h?'Schläge':'Watt'} ${v>0?'mehr':'weniger'}`)});
+    b.textContent=(v>0?'+':'−')+Math.abs(v);b.setAttribute('aria-label',m==='route'&&!h?`${Math.abs(v)} ${Math.abs(v)>1?'Gänge':'Gang'} ${v>0?'schwerer':'leichter'}`:`${Math.abs(v)} ${h?'Schläge':'Watt'} ${v>0?'mehr':'weniger'}`)});
   // Tab „Training“
   heroUi();testInfo(m==='test');testUi();plansUi();
   $('adjust').hidden=act&&!h&&m!=='test';$('modes').hidden=act;
   for(const b of $('modes').children){b.setAttribute('aria-pressed',b.dataset.m===m);b.disabled=(b.dataset.m==='interval'||b.dataset.m==='test'||b.dataset.m==='route')&&(run||elapsed>0)}
   $('manset').hidden=$('presets').hidden=m!=='manual';if(document.activeElement!==$('wattin'))$('wattin').value=cfg.watt;
   $('roset').hidden=m!=='route'||elapsed>0;if(m==='route'){routeUi();stravaFresh()}
-  $('durg').hidden=isPlan()||m==='route';$('hrset').hidden=!h;$('hrTl').hidden=$('hrWl').hidden=m!=='hr';
+  $('durg').hidden=isPlan()||m==='route';$('hrset').hidden=!h;$('hrTl').hidden=$('hrWl').hidden=!hrFree();
   $('iv').hidden=m!=='interval'||act;$('rampl').hidden=cfg.ivH;$('ivunit').textContent=cfg.ivH?'Puls':'Watt';
   for(const b of $('ivkind').children)b.setAttribute('aria-pressed',(b.dataset.h==='1')===cfg.ivH);
   for(const e of $('iv').querySelectorAll('.w'))e.hidden=cfg.ivH;for(const e of $('iv').querySelectorAll('.h'))e.hidden=!cfg.ivH;
@@ -1807,10 +1813,11 @@ function routeSvg(R,cls='prof'){ // Höhenprofil, steile Stellen in den Farben d
 function roadTime(R,p){let t=0,v=5;for(let d=0;d<R.len;d+=100){const e=Math.min(100,R.len-d);v=Math.min(17,roadV(p,(hAt(R,d+e)-hAt(R,d))/e));t+=e/Math.max(.8,v)}return Math.round(t/60)*60} // bergab höchstens 60 km/h
 const hhmm=s=>{const m=Math.round(s/60);return m<60?`${m} Minuten`:`${Math.floor(m/60)}:${String(m%60).padStart(2,'0')} Stunden`};
 function routeUi(){
-  const l=routes(),k=[l.map(x=>x.id+x.n+Object.keys(x.g)).join(),cfg.route,cfg.foe,roEdit,cfg.kg,cfg.autog].join('|');if(k===roKey)return;roKey=k;
+  const l=routes(),k=[l.map(x=>x.id+x.n+Object.keys(x.g)).join(),cfg.route,cfg.foe,roEdit,cfg.kg,cfg.autog,cfg.roHr,roF.d,roF.h].join('|');if(k===roKey)return;roKey=k;
   if(!routeById(cfg.route)&&l.length){cfg.route=l[0].id;store()}
-  const el=$('rolist');el.innerHTML='';$('rohelp').hidden=l.length>0&&!roEdit;$('autog').checked=cfg.autog;if(document.activeElement!==$('kg'))$('kg').value=cfg.kg;
-  for(const R of l){
+  const many=l.length>=6;if(many&&!roFlt){roFlt=filterUi(roF,routeUi);$('rolist').before(roFlt)}if(roFlt){if(!many&&filtered(roF))roFlt.clear();roFlt.hidden=!many}
+  const el=$('rolist'),show=l.filter(x=>fits(roF,x.len/1000,climb(x)));el.innerHTML='';if(!show.length&&l.length)el.append(node('p','lab','Keine gespeicherte Strecke passt zum Filter.'));$('rohelp').hidden=l.length>0&&!roEdit;$('autog').checked=cfg.autog;$('rohr').checked=cfg.roHr;$('autogl').hidden=cfg.roHr;if(document.activeElement!==$('kg'))$('kg').value=cfg.kg;
+  for(const R of show){
     const b=node('button','ro'),i=node('i');b.type='button';b.setAttribute('aria-pressed',R.id===cfg.route);i.innerHTML=routeSvg(R);
     b.append(i,node('b','',R.n),node('span','lab',`${kmT(R.len)} km, ${climb(R)} Höhenmeter`));b.onclick=()=>{cfg.route=R.id;if(!R.g[cfg.foe])cfg.foe=['last','best','file'].find(k=>R.g[k])||'last';store();ui()};
     if(!roEdit)el.append(b);else{const w=node('div','planrow'),t=node('div'),d=node('button','','Löschen');t.append(node('b','',R.n),node('div','lab',`${kmT(R.len)} km`));d.type='button';d.onclick=()=>sure(d,'Wirklich?',()=>{setRoutes(routes().filter(x=>x!==R));if(!routes().length)roEdit=false;ui()});w.append(t,d);el.append(w)}
@@ -1824,6 +1831,19 @@ function routeUi(){
    Browsers. Sie kommen nie in die Sicherung, in Links oder ins Protokoll. Gelesen werden nur Aktivitäten, geschrieben wird nichts. */
 const stGet=()=>{try{const o=JSON.parse(localStorage.getItem('strava'));return o&&typeof o==='object'?o:{}}catch(e){return{}}},stSet=o=>{try{localStorage.setItem('strava',JSON.stringify(o));return true}catch(e){return false}};
 const stBack=()=>location.origin+location.pathname;
+/* Filter nach Länge und Höhenmetern, je einer für die Strava-Liste und die gespeicherten Strecken. Er gilt bis zum Neuladen der Seite. */
+const newFilter=()=>({d:[null,null],h:[null,null]}),fits=(f,km,hm)=>[[f.d,km],[f.h,hm]].every(([q,x])=>(q[0]===null||x>=q[0])&&(q[1]===null||x<=q[1])),filtered=f=>[...f.d,...f.h].some(x=>x!==null);
+function filterUi(f,change,done){ // die Felder bleiben beim Tippen stehen, neu gezeichnet wird nur die Liste darunter
+  const el=node('div','group flt'),h=node('div','row head');h.append(node('span','','Filter'),node('span','','von'),node('span','','bis'));el.append(h);
+  for(const [k,l] of [['d','Kilometer'],['h','Höhenmeter']]){
+    const w=node('div','row');w.append(node('span','',l));
+    for(const i of [0,1]){const x=node('input');x.type='number';x.min=0;x.inputMode='numeric';x.placeholder='–';x.setAttribute('aria-label',`${l} ${i?'bis':'von'}`);x.value=f[k][i]===null?'':f[k][i];
+      x.oninput=()=>{const v=x.value.trim()===''?null:+x.value;f[k][i]=v!==null&&Number.isFinite(v)&&v>=0?v:null;change()};x.onchange=()=>done&&done();w.append(x)}
+    el.append(w);
+  }
+  el.clear=()=>{f.d=[null,null];f.h=[null,null];for(const x of el.querySelectorAll('input'))x.value='';change()};return el;
+}
+const stF=newFilter(),roF=newFilter(),stFits=x=>fits(stF,x.d/1000,x.h);let roFlt=null,stWait=0;
 let stOpen=false,stEdit=false,stList=[],stPage=0,stEnd=false,stBusy='',stErr='',stFresh=0,stJob=null;
 class StErr extends Error{constructor(t,again){super(t);this.again=again}} // again: neu anmelden hilft
 async function stToken(body){
@@ -1865,10 +1885,11 @@ async function stReturn(q){ // zurück von der Anmeldung bei Strava
 async function stMore(){ // nächste Ausfahrten nachladen, Läufe und Krafttraining werden übersprungen
   if(stBusy||stEnd)return;stBusy='Lade Fahrten …';stErr='';stravaUi();
   try{
-    for(let k=0,n=0;k<4&&n<8&&!stEnd;k++){
+    for(let k=0,n=0;k<(filtered(stF)?8:4)&&n<8&&!stEnd;k++){
       const a=await stApi(`athlete/activities?per_page=50&page=${stPage+1}`);if(!Array.isArray(a))throw new StErr('Strava hat unerwartet geantwortet');
       stPage++;stEnd=a.length<50;
-      for(const x of a){const t=x.sport_type||x.type||'',l=x.map&&x.map.summary_polyline;if(/Ride$/.test(t)&&t!=='VirtualRide'&&!x.trainer&&l&&x.distance>=500&&!stList.some(y=>y.id===String(x.id))){stList.push({id:String(x.id),n:String(x.name||'Fahrt'),t:Date.parse(x.start_date),d:+x.distance,h:+x.total_elevation_gain||0,l:readLine(String(l))});n++}}
+      for(const x of a){const t=x.sport_type||x.type||'',l=x.map&&x.map.summary_polyline;if(/Ride$/.test(t)&&t!=='VirtualRide'&&!x.trainer&&l&&x.distance>=500&&!stList.some(y=>y.id===String(x.id))){stList.push({id:String(x.id),n:String(x.name||'Fahrt'),t:Date.parse(x.start_date),d:+x.distance,h:+x.total_elevation_gain||0,l:readLine(String(l))});n+=stFits(stList.at(-1))}}
+      if(filtered(stF))stListUi();
     }
   }catch(e){stErr=why(e)+'.';if(e.again)stLost()}
   stBusy='';stravaUi();
@@ -1906,6 +1927,7 @@ function miniMap(l){ // kleiner Kartenumriss
 function stravaUi(){
   const el=$('stbox'),c=stGet();el.hidden=!stOpen;$('rostrava').setAttribute('aria-expanded',stOpen);if(!stOpen){el.innerHTML='';return}
   const btn=(l,cls,fn,to)=>{const b=node('button',cls,l);b.type='button';b.disabled=!!stBusy;b.onclick=()=>fn(b);to.append(b);return b},bar=node('div','bar');
+  if(c.rt&&$('stlist')){stListUi();return}
   el.innerHTML='';
   if(!c.rt&&(stEdit||!c.id||!c.sec)){
     const ol=node('ol'),li=t=>{const e=node('li','',t);ol.append(e);return e},a=node('a','','strava.com/settings/api');a.href='https://www.strava.com/settings/api';a.target='_blank';a.rel='noopener';
@@ -1921,12 +1943,18 @@ function stravaUi(){
     el.append(node('h3','','Strava'));if(stErr)el.append(node('p','',stErr));if(stBusy)el.append(node('p','lab',stBusy));
     btn(stErr?'Neu verbinden':'Mit Strava verbinden','primary',stConnect,bar);btn('Zugangsdaten ändern','',()=>{stEdit=true;stravaUi()},bar);el.append(bar);return;
   }
-  el.append(node('h3','','Deine Ausfahrten'));
-  for(const x of stList){
-    const b=btn('','ro',()=>stPick(x),el),i=node('i');i.innerHTML=miniMap(x.l);b.append(i,node('b','',x.n),node('span','lab',`${df('st2',{day:'numeric',month:'short',year:'numeric'}).format(x.t)}, ${kmT(x.d)} km, ${Math.round(x.h)} Hm${routes().some(r=>r.s===x.id)?', geladen':''}`));
+  const list=node('div');list.id='stlist';el.append(node('h3','','Deine Ausfahrten'),filterUi(stF,stListUi,()=>{clearTimeout(stWait);stWait=setTimeout(()=>{if(stOpen&&filtered(stF)&&stList.filter(stFits).length<5)stMore()},500)}),list);stListUi();
+}
+function stListUi(){
+  const el=$('stlist');if(!el)return;el.innerHTML='';
+  const btn=(l,cls,fn,to)=>{const b=node('button',cls,l);b.type='button';b.disabled=!!stBusy;b.onclick=()=>fn(b);to.append(b);return b},bar=node('div','bar'),show=stList.filter(stFits);
+  if(filtered(stF)&&stList.length)el.append(node('p','lab',`${show.length} von ${stList.length} Ausfahrten passen${stEnd?'':`, geladen bis ${df('st2',{day:'numeric',month:'short',year:'numeric'}).format(stList.at(-1).t)}`}.`));
+  for(const x of show){
+    const b=btn('','ro',()=>stPick(x),el),i=node('i');i.innerHTML=miniMap(x.l);b.append(i,node('b','',x.n),node('span','lab',`${df('st2',{day:'numeric',month:'short',year:'numeric'}).format(x.t)}, ${kmT(x.d)}\u00a0km, ${Math.round(x.h)}\u00a0Hm${routes().some(r=>r.s===x.id)?', geladen':''}`));
   }
   if(stErr)el.append(node('p','',stErr));if(stBusy)el.append(node('p','lab',stBusy));else if(!stList.length&&stEnd)el.append(node('p','lab','Keine Ausfahrten mit GPS gefunden.'));
   if(!stEnd)btn(stErr?'Noch einmal versuchen':'Ältere anzeigen','',stMore,bar);
+  if(filtered(stF))btn('Filter löschen','',()=>$('stbox').querySelector('.flt').clear(),bar);
   btn('Schließen','',()=>{stOpen=false;stravaUi()},bar);
   btn('Verbindung trennen','quiet',b=>sure(b,'Wirklich trennen?',stOff),bar);
   el.append(bar,node('p','lab','Powered by Strava. Strecken von dort holt die App alle 7 Tage neu, länger darf sie sie nicht aufheben. Deine Zeiten bleiben.'));
@@ -1947,7 +1975,7 @@ function heroUi(){
   const el=$('hero'),m=cfg.mode;el.hidden=run||elapsed>0;if(el.hidden)return;
   if(m==='route'){
     const R=routeById(cfg.route);txt('hname',R?R.n:'Strecke');$('htime').innerHTML=R?`${kmT(R.len)}<small> km</small>`:'';$('hprof').className='';$('hprof').innerHTML=R?routeSvg(R):'';
-    const p=r5(.7*cfg.ftp);txt('hsum',R?`${climb(R)} Höhenmeter, bis ${dec(steepest(R),0)}\u00a0% steil, mit ${p} W etwa ${hhmm(roadTime(R,p))}`:'Lade unten eine GPX-Datei, zum Beispiel aus Komoot.');return;
+    const p=r5(.7*cfg.ftp);txt('hsum',R?`${climb(R)} Höhenmeter, bis ${dec(steepest(R),0)}\u00a0% steil, mit ${p} W etwa ${hhmm(roadTime(R,p))}${cfg.roHr?`. Gefahren wird nach Puls ${cfg.hrT}`:''}`:'Lade unten eine GPX-Datei, zum Beispiel aus Komoot.');return;
   }
   const p=activePlan(),g=courseOf(cfg),open=(m==='manual'||m==='hr')&&!cfg.dur;
   txt('hname',p?p.n:MODE[m]);
@@ -2002,10 +2030,10 @@ function draw(){
   if(run)linksUi();
   const h=hrMode(),w=target(),up=d=>(d>0?'+':'−')+Math.abs(d),ist=watts(3);
   const soll=h?Math.round(goal()):isPlan()&&!segs.length?clamp((plan()[0]||{a:0}).a):w;
-  txt('tgt',soll);txt('tunit',h?`gerade ${low?Math.round(w/2):w} Watt`:'');
+  txt('tgt',soll);txt('tunit',h?`gerade ${low?Math.round(w/2):w} Watt`+(road.r&&onRoad()?`, ${dec(road.gs*100,1)}\u00a0%, ${dec(road.v*3.6,0)} km/h`:''):'');
   txt('tlab',h?hr.alarm||(armed?WAIT:low?'Ziel-Puls, Watt gerade halbiert':inPlan()&&offset?`Ziel-Puls, ${up(offset)} zum Plan`:warming()?`Ziel-Puls, steigt bis ${cfg.hrT}`:'Ziel-Puls'):armed?WAIT:low?'Ziel in Watt, gerade halbiert':inPlan()&&easeFor(segs[segI])<1?`Ziel in Watt, ${Math.round((1-ease)*100)} % leichter`:isPlan()&&offset?`Ziel in Watt, ${up(offset)} zum Plan`:'Ziel in Watt');
   $('tlab').classList.toggle('warn',low||(h&&!!hr.alarm));
-  if(onRoad()){
+  if(roGear()){
     txt('tgt',dec((road.r?road.gs:slopeAt(theRoute(),0))*100,1)+'\u00a0%');txt('tunit',road.r?`Gang ${road.gear+1}, ${dec(road.v*3.6,0)} km/h`:'');txt('tlab',armed?WAIT:'Steigung');$('tlab').classList.remove('warn');
   }
   tapeUi(h,soll,h?live.h||null:ist);
@@ -2041,7 +2069,7 @@ const FIELD={
   r:['Leistung','Reserve %',s=>s.n?Math.max(0,Math.round(s.wb/WP*100)):null],
   z:['Puls','zum Üblichen',()=>{const d=strain();return d===null?null:(d>0?'+':d<0?'−':'±')+Math.abs(d)}],
   sg:['Strecke','Steigung %',()=>onRoad()&&road.r?dec(road.gs*100,1):null],
-  gg:['Strecke','Gang',()=>onRoad()&&road.r?road.gear+1:null],
+  gg:['Strecke','Gang',()=>roGear()&&road.r?road.gear+1:null],
   hl:['Strecke','Höhenmeter übrig',()=>onRoad()&&road.r?climb(road.r,dist):null],
   gp:['Strecke','zum Vergleich',()=>{const g=onRoad()&&road.r?foeGap():null;return g===null?null:(g>0?'+':g<0?'−':'')+fmt(Math.abs(g))}],
   s:['Fahrt','TSS',(s,l)=>l?Math.round(l.tss):null],
@@ -2235,7 +2263,7 @@ function sceneUi(){ // viermal je Sekunde aus draw(): stößt das Bild an, wenn 
   if(!cfg.scene){bigUi(false);return}
   if(!scn.raf)scn.raf=requestAnimationFrame(sceneFrame);
   if(!scn.big)return;
-  const h=hrMode(),ro=onRoad();txt('bz',ro?dec(road.gs*100,1)+'\u00a0%':h?Math.round(goal()):target());txt('bzl',ro?`Gang ${road.gear+1}`:h?'Ziel-Puls':'Ziel');txt('bp',watts(3)??'–');txt('bh',live.h||'–');txt('bc',live.c==null?'–':Math.round(live.c));txt('bt',fmt(Math.floor(elapsed)));
+  const h=hrMode(),ro=roGear();txt('bz',ro?dec(road.gs*100,1)+'\u00a0%':h?Math.round(goal()):target());txt('bzl',ro?`Gang ${road.gear+1}`:h?'Ziel-Puls':'Ziel');txt('bp',watts(3)??'–');txt('bh',live.h||'–');txt('bc',live.c==null?'–':Math.round(live.c));txt('bt',fmt(Math.floor(elapsed)));
   const seg=!$('seg').hidden;txt('bsn',armed?WAIT:!run&&elapsed>0?'Pause':seg?$('segname').textContent:'');txt('bsl',seg&&run?$('segleft').textContent:'');
 }
 let ctlTill=0,bumpAt=0; // bis wann die Bedienleiste sichtbar bleibt; wann zuletzt am Ziel gedreht wurde
@@ -2551,13 +2579,13 @@ function bumped(){ // neuen Wert dort zeigen, wo man gerade ist
 }
 function bump(d){
   if(cfg.mode==='test'){say('Im FTP-Test sind die Stufen fest.');return}
-  if(cfg.mode==='route'){ // auf einer Strecke wird geschaltet: +5 W und −5 W sind ein Gang, ±25 W drei Gänge
+  if(cfg.mode==='route'&&!cfg.roHr){ // auf einer Strecke wird geschaltet: +5 W und −5 W sind ein Gang, ±25 W drei Gänge
     if(!road.r||!elapsed){say('Geschaltet wird während der Fahrt.');return}
     const k=Math.sign(d)*(Math.abs(d)>5?3:1);if(!shift(k)){say(k>0?'Schwerster Gang.':'Leichtester Gang.');return}
     if(cfg.autog){road.pf=Math.max(60,Math.min(roadCap(),road.pf*Math.pow(1.13,k)));road.hold=now()+5000} // Automatik: die Taste sagt, dass du mehr oder weniger treten willst
     road.at=now();apply();if(tab==='live'){bumpAt=now();draw()}else say(`Gang ${road.gear+1}`);return;
   }
-  if(cfg.mode==='hr'){cfg.hrT=Math.min(cfg.maxHR-5,Math.max(90,cfg.hrT+Math.sign(d)*(Math.abs(d)>5?5:1)));$('hrT').value=cfg.hrT;store();bumped();return}
+  if(hrFree()){cfg.hrT=Math.min(cfg.maxHR-5,Math.max(90,cfg.hrT+Math.sign(d)*(Math.abs(d)>5?5:1)));$('hrT').value=cfg.hrT;store();bumped();return}
   if(isPlan()){if(cfg.ivH)d=Math.sign(d)*(Math.abs(d)>5?5:1);if(!segs.length){say('Vor dem Start änderst du die Werte im Tab „Training“. Während der Fahrt verschieben die Tasten den ganzen Plan.');return}offset+=d;if(d>0&&ease<1&&!easeHold){easeHold=true;note('Anpassung an den Puls angehalten')}} // wer selbst erhöht, will nicht weiter entlastet werden
   else{cfg.watt=clamp(cfg.watt+d);store()}
   apply();bumped();
@@ -2593,6 +2621,7 @@ $('ramp').checked=cfg.ramp;$('ramp').onchange=()=>{cfg.ramp=$('ramp').checked;st
 $('beep').checked=cfg.beep;$('beep').onchange=()=>{cfg.beep=$('beep').checked;store();beep(784,150)};
 $('adapt').checked=cfg.adapt;$('adapt').onchange=()=>{cfg.adapt=$('adapt').checked;if(!cfg.adapt&&ease<1){easeNew();apply()}store();draw()};
 $('roadd').onclick=()=>$('rofile').click();$('rostrava').onclick=()=>{stOpen=!stOpen;stEdit=false;stravaUi();if(stOpen&&stGet().rt&&!stList.length)stMore()};$('rofile').onchange=()=>routeFiles([...$('rofile').files]);
+$('rohr').onchange=()=>{cfg.roHr=$('rohr').checked;hr.w=null;hr.alarm='';store();ui()};
 $('autog').onchange=()=>{cfg.autog=$('autog').checked;store()};
 $('kg').onchange=()=>{const v=Math.round(+$('kg').value);if(v>=35&&v<=180){cfg.kg=v;store()}$('kg').value=cfg.kg;ui()};
 $('auto').checked=cfg.auto;$('auto').onchange=()=>{cfg.auto=$('auto').checked;if(!cfg.auto)disarm();store();draw()};
