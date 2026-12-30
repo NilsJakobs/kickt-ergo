@@ -52,3 +52,7 @@ Die App schätzt deine FTP aus dem Verhältnis von Leistung und Puls der letzten
 „Reserve“ ist die W′-Bilanz: oberhalb der FTP leert sie sich, darunter füllt sie sich wieder. Gerechnet wird mit festen 20 kJ.
 
 Liegt der Puls in einem Intervall mindestens 10 Schläge über dem üblichen Wert, werden die Belastungen in Schritten von 3 % leichter, höchstens um 15 %. Abschaltbar in den Einstellungen.
+
+Echte Strecken: Eine GPX-Datei (geplant oder gefahren, zum Beispiel aus Komoot, Strava oder Garmin) wird im Tab „Training“ unter „Strecke“ geladen. Gespeichert werden nur Länge, Höhen und Fahrzeiten, keine Koordinaten. Standzeiten fallen heraus: Stellen, an denen man mindestens 8 s lang unter 3 km/h bleibt, und Lücken durch automatische Pausen.
+
+Das Tempo folgt aus Leistung, Gewicht und Steigung. Die Zielwatt ergeben sich aus Steigung, virtuellem Gang (24 Gänge) und Trittfrequenz und gehen als Leistungsvorgabe an den Kickr. Verglichen wird mit der letzten oder besten Fahrt oder mit der Zeit aus der Datei.
