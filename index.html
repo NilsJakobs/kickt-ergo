@@ -362,6 +362,16 @@ body[data-tab=live] main{overflow-anchor:none}
 .ro i svg{display:block;width:100%;height:100%}
 .ro b{align-self:end;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ro .lab{align-self:start}
+#stbox{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#stbox[hidden]{display:none}
+#stbox h3{font-size:calc(16px*var(--t));font-weight:650}
+#stbox ol{padding-left:22px;display:grid;gap:6px}
+#stbox a{color:inherit}
+#stbox b{overflow-wrap:anywhere}
+#stbox .one{grid-template-columns:minmax(0,1fr);gap:4px}
+#stbox .group input{width:100%;min-width:0;text-align:left}
+#stbox .ro i{background:var(--key)}
+#stbox .ro{background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:10px 0}
 .weeks{display:grid;gap:12px}
 .weeks h3{font-size:calc(16px*var(--t));font-weight:650}
 .wkhead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
@@ -509,9 +519,10 @@ body[data-tab=live] main{overflow-anchor:none}
     </div>
     <div id="roset" hidden>
       <div id="rolist"></div>
-      <div class="bar"><button type="button" id="roadd">GPX-Datei laden</button></div>
+      <div class="bar"><button type="button" id="roadd">GPX-Datei laden</button><button type="button" id="rostrava">Aus Strava wählen</button></div>
+      <section id="stbox" class="glass" hidden></section>
       <input type="file" id="rofile" multiple hidden>
-      <p class="lab" id="rohelp">Geht mit GPX-Dateien aus Komoot, Strava, Garmin und anderen, geplant oder gefahren. Halte an Ampeln werden herausgerechnet. Der Kartenverlauf bleibt auf deinem Gerät, bis du eine Fahrt mit Karte weitergibst.</p>
+      <p class="lab" id="rohelp">Geht mit GPX-Dateien aus Komoot, Strava, Garmin und anderen, geplant oder gefahren. Aus Strava kannst du deine Ausfahrten auch direkt wählen. Halte an Ampeln werden herausgerechnet. Der Kartenverlauf bleibt auf deinem Gerät, bis du eine Fahrt mit Karte weitergibst.</p>
       <div id="rofoe" hidden><p class="lab">Vergleichen mit</p><div class="tabs" id="foes"></div></div>
       <div class="group">
         <label class="check"><span>Automatisch schalten<small>Hält dich bei etwa 85 U/min. Aus: Du schaltest selbst mit + und − oder am Zwift Ride.</small></span><input type="checkbox" id="autog"></label>
@@ -660,7 +671,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=37;
+const VER=38;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -1463,9 +1474,21 @@ function cleanRoute(o){
   if(!Array.isArray(o.h)||Math.abs(o.h.length-1-o.len/o.st)>1.01||!o.h.every(x=>Number.isFinite(x)&&x>-6000&&x<95000))return null;
   const g={};for(const k of ['file','last','best'])if(o.g&&okTimes(o.g[k]))g[k]=o.g[k].map(Math.round);
   const l=typeof o.c==='string'&&o.c.length<2e5?readLine(o.c):null;
-  return{id:o.id,n:o.n.trim().slice(0,60)||'Strecke',len:o.len,st:o.st,h:o.h.map(Math.round),...(l&&l.length===o.h.length?{c:o.c}:{}),g};
+  return{id:o.id,n:o.n.trim().slice(0,60)||'Strecke',len:o.len,st:o.st,h:o.h.map(Math.round),...(l&&l.length===o.h.length?{c:o.c}:{}),...(typeof o.s==='string'&&/^\d{3,20}$/.test(o.s)?{s:o.s,sa:Number.isFinite(o.sa)?Math.min(o.sa,now()):0}:{}),g};
 }
-function routes(){if(!routeMem)try{routeMem=(JSON.parse(localStorage.getItem('strecken'))||[]).map(cleanRoute).filter(Boolean)}catch(e){routeMem=[]}return routeMem}
+/* Strecken aus Strava (s: Aktivität, sa: abgerufen am) dürfen nach den Regeln der Strava-Schnittstelle höchstens 7 Tage liegen bleiben. Danach
+   bleiben nur die Nummer der Aktivität und die eigenen Fahrzeiten aus dieser App (stravaOld), der Rest wird bei Bedarf neu geholt. */
+const KEEP7=7*864e5;
+function stravaOld(){try{const o=JSON.parse(localStorage.getItem('strava-alt'))||{},r={};for(const k in o)if(/^\d{3,20}$/.test(k)&&o[k]&&/^[\w-]{3,40}$/.test(o[k].id)){const g={};for(const x of ['last','best'])if(o[k].g&&okTimes(o[k].g[x]))g[x]=o[k].g[x];r[k]={id:o[k].id,g}}return r}catch(e){return{}}}
+const setStravaOld=o=>{try{Object.keys(o).length?localStorage.setItem('strava-alt',JSON.stringify(o)):localStorage.removeItem('strava-alt')}catch(e){}};
+function stubsOf(l,o={}){for(const x of l)if(x.s){const g={...x.g};delete g.file;o[x.s]={id:x.id,g}}return o}
+function routes(){
+  if(!routeMem)try{routeMem=(JSON.parse(localStorage.getItem('strecken'))||[]).map(cleanRoute).filter(Boolean)}catch(e){routeMem=[]}
+  if(!run&&!elapsed&&routeMem.some(x=>x.s&&now()-x.sa>KEEP7)){
+    const old=routeMem.filter(x=>x.s&&now()-x.sa>KEEP7);setStravaOld(stubsOf(old,stravaOld()));routeMem=routeMem.filter(x=>!old.includes(x));try{localStorage.setItem('strecken',JSON.stringify(routeMem))}catch(e){}
+  }
+  return routeMem;
+}
 function setRoutes(l){try{localStorage.setItem('strecken',JSON.stringify(l));routeMem=l;return true}catch(e){say('Der Speicher ist voll. Lösche zuerst eine alte Strecke.',true);return false}}
 const routeById=id=>routes().find(x=>x.id===id)||null;
 let road={r:null,v:0,gs:0,gear:12,tgt:100,pf:0,sh:0,hold:0,at:0,cad:85,slow:0}; // laufende Streckenfahrt
@@ -1500,8 +1523,12 @@ function parseGpx(text){
   const one=(e,n)=>{for(const c of e.children)if(c.localName===n)return c.textContent.trim();return null};
   let q=[...x.getElementsByTagNameNS('*','trkpt')];if(q.length<2)q=[...x.getElementsByTagNameNS('*','rtept')];
   const p=[];for(const e of q){const la=parseFloat(e.getAttribute('lat')),lo=parseFloat(e.getAttribute('lon')),h=parseFloat(one(e,'ele')),t=Date.parse(one(e,'time')||'')/1000;if(Math.abs(la)<=90&&Math.abs(lo)<=180)p.push({la,lo,h:Number.isFinite(h)?h:null,t})}
+  const el=n=>[...x.getElementsByTagNameNS('*',n)].map(e=>one(e,'name')).find(Boolean);
+  return routeOf(p,el('trk')||el('rte')||el('metadata')||'Strecke');
+}
+function routeOf(p,name){ // p: [{la,lo,h,t}]
   if(p.length<2)throw new Error('keine Strecke darin gefunden');
-  if(p.filter(e=>e.h!==null).length<p.length/2)throw new Error('die Datei enthält keine Höhen, ohne sie gibt es keine Steigung');
+  if(p.filter(e=>e.h!==null).length<p.length/2)throw new Error('Es fehlen die Höhen, ohne sie gibt es keine Steigung');
   const {a,timed,halt}=trackOf(p),len=a[a.length-1].d;
   if(len<500)throw new Error('die Strecke ist kürzer als 500 m');if(len>5e5)throw new Error('die Strecke ist länger als 500 km');
   const hs=a.filter(e=>e.h!==null),st=Math.max(20,Math.ceil(len/6000)),n=Math.max(2,Math.floor(len/st)),step=len/n;
@@ -1509,14 +1536,14 @@ function parseGpx(text){
   let h=Array.from({length:n+1},(_,i)=>at(hs,i*step,'h'));
   h=h.map((_,i)=>h.slice(Math.max(0,i-2),i+3).sort((u,v)=>u-v)[Math.min(4,h.slice(Math.max(0,i-2),i+3).length-1)>>1]); // einzelne Ausreißer, etwa an Brücken
   const sg=50/step,rad=Math.ceil(sg*3);h=h.map((_,i)=>{let s=0,w=0;for(let j=Math.max(0,i-rad);j<=Math.min(n,i+rad);j++){const e=Math.exp(-(((j-i)/sg)**2)/2);s+=h[j]*e;w+=e}return s/w}); // Glättung über rund 100 m
-  const el=n=>[...x.getElementsByTagNameNS('*',n)].map(e=>one(e,'name')).find(Boolean),name=el('trk')||el('rte')||el('metadata')||'Strecke';
   const g={};if(timed&&a[a.length-1].t>30){const v=len/a[a.length-1].t;if(v>1.5&&v<25)g.file=Array.from({length:Math.floor(len/100)+1},(_,i)=>Math.round(at(a,i*100,'t')))}
   return{r:cleanRoute({id:'s'+now().toString(36)+Math.random().toString(36).slice(2,6),n:name,len:Math.round(len*10)/10,st:step,h:h.map(e=>Math.round(e*10)),c:packLine(h.map((_,i)=>[at(a,i*step,'la'),at(a,i*step,'lo')])),g}),halt:timed?Math.round(halt):0};
 }
 let newRoutes=0,newMaps=0;
 function addRoute(o){ // gleiche Strecke nicht doppelt ablegen, neue Vergleichszeiten übernehmen
   const l=routes(),k=l.find(x=>x.id===o.id||(Math.abs(x.len-o.len)<1&&x.h.length===o.h.length&&x.h.every((h,i)=>Math.abs(h-o.h[i])<2)));
-  if(k){const g={...o.g,...k.g};if(o.g.best&&k.g.best&&o.g.best.at(-1)<k.g.best.at(-1)&&o.g.best.length>=k.g.best.length)g.best=o.g.best;const map=!k.c&&o.c;if(!map&&JSON.stringify(g)===JSON.stringify(k.g))return k;const m={...k,...(map?{c:o.c}:{}),g};if(!setRoutes(l.map(x=>x===k?m:x)))return k;if(map)newMaps++;return m}
+  if(k){const g={...o.g,...k.g};if(o.g.best&&k.g.best&&o.g.best.at(-1)<k.g.best.at(-1)&&o.g.best.length>=k.g.best.length)g.best=o.g.best;const map=!k.c&&o.c,own=k.s&&!o.s;if(!map&&!own&&JSON.stringify(g)===JSON.stringify(k.g))return k;const m={...k,...(map?{c:o.c}:{}),g};if(own){delete m.s;delete m.sa} // als eigene Datei geladen: bleibt dauerhaft
+    if(!setRoutes(l.map(x=>x===k?m:x)))return k;if(map)newMaps++;return m}
   if(l.length>=40){say('Es sind schon 40 Strecken gespeichert. Lösche zuerst eine.',true);return null}
   if(!setRoutes([o,...l]))return null;newRoutes++;return o;
 }
@@ -1554,7 +1581,7 @@ const foe=()=>{const R=theRoute();return R&&cfg.foe&&R.g[cfg.foe]||null};
 const foeAt=(a,d)=>{const x=d/100,i=Math.floor(x);return i>=a.length-1?null:a[i]+(a[i+1]-a[i])*(x-i)}; // Zeit des Gegners an der Stelle d
 function foePos(a,t){if(t>=a[a.length-1])return null;let u=0,b=a.length-1;while(b-u>1){const m=(u+b)>>1;a[m]<=t?u=m:b=m}return 100*(u+(a[b]>a[u]?(t-a[u])/(a[b]-a[u]):0))}
 function foeGap(){const a=foe();if(!a)return null;const t=foeAt(a,dist);return t===null?null:Math.round(elapsed-t)} // positiv: du liegst zurück
-const foeText=g=>g===null?'':(g===0?'gleichauf mit ':`${fmt(Math.abs(g))} ${g<0?'vor':'hinter'} `)+({last:'deiner letzten Fahrt',best:'deiner besten Fahrt',file:'der Zeit aus der Datei'})[cfg.foe];
+const foeText=g=>g===null?'':(g===0?'gleichauf mit ':`${fmt(Math.abs(g))} ${g<0?'vor':'hinter'} `)+({last:'deiner letzten Fahrt',best:'deiner besten Fahrt',file:(theRoute()||{}).s?'deiner Ausfahrt':'der Zeit aus der Datei'})[cfg.foe];
 function timesOf(a,len){ // Fahrzeit alle 100 m aus einer Aufzeichnung
   const o=[0];let j=0;for(let d=100;d<=len;d+=100){while(j<a.length&&a[j].d<d)j++;if(j>=a.length)break;const q=a[j],b=a[j-1]||{d:0,e:0};o.push(Math.round(b.e+(q.d>b.d?(d-b.d)/(q.d-b.d)*(q.e-b.e):0)))}return o;
 }
@@ -1568,7 +1595,7 @@ function roadEnd(){
   const g=foe(),d=g&&g.length>=Math.floor(road.r.len/100)?Math.round(elapsed-g.at(-1)):null;
   dist=road.r.len;const s=Math.floor(elapsed);if(s>lastSample){lastSample=s;rec.push({t:now(),e:s,p:live.p,c:live.c,h:live.h,v:road.v*3.6,d:dist,w:road.tgt,t2:null});saved=false}
   roadKeep(true);road.done=true;beep(1175,500);pause();cfg.mode='manual';
-  say(`Ziel erreicht nach ${fmt(Math.floor(elapsed))}`+(d===null?'.':`, ${d===0?'genau so schnell wie':fmt(Math.abs(d))+(d<0?' schneller als':' langsamer als')} ${{last:'deine letzte Fahrt',best:'deine beste Fahrt',file:'die Zeit aus der Datei'}[cfg.foe]}.`));ui();
+  say(`Ziel erreicht nach ${fmt(Math.floor(elapsed))}`+(d===null?'.':`, ${d===0?'genau so schnell wie':fmt(Math.abs(d))+(d<0?' schneller als':' langsamer als')} ${{last:'deine letzte Fahrt',best:'deine beste Fahrt',file:road.r.s?'deine Ausfahrt':'die Zeit aus der Datei'}[cfg.foe]}.`));ui();
 }
 /* ---------- Belastungen an den Puls anpassen ----------
    Liegt der Puls in einer Belastung deutlich über dem, was deine Fahrten für diese Leistung erwarten lassen, sinken alle Belastungen
@@ -1759,7 +1786,7 @@ function ui(){
   $('adjust').hidden=act&&!h&&m!=='test';$('modes').hidden=act;
   for(const b of $('modes').children){b.setAttribute('aria-pressed',b.dataset.m===m);b.disabled=(b.dataset.m==='interval'||b.dataset.m==='test'||b.dataset.m==='route')&&(run||elapsed>0)}
   $('manset').hidden=$('presets').hidden=m!=='manual';if(document.activeElement!==$('wattin'))$('wattin').value=cfg.watt;
-  $('roset').hidden=m!=='route'||elapsed>0;if(m==='route')routeUi();
+  $('roset').hidden=m!=='route'||elapsed>0;if(m==='route'){routeUi();stravaFresh()}
   $('durg').hidden=isPlan()||m==='route';$('hrset').hidden=!h;$('hrTl').hidden=$('hrWl').hidden=m!=='hr';
   $('iv').hidden=m!=='interval'||act;$('rampl').hidden=cfg.ivH;$('ivunit').textContent=cfg.ivH?'Puls':'Watt';
   for(const b of $('ivkind').children)b.setAttribute('aria-pressed',(b.dataset.h==='1')===cfg.ivH);
@@ -1788,9 +1815,125 @@ function routeUi(){
     b.append(i,node('b','',R.n),node('span','lab',`${kmT(R.len)} km, ${climb(R)} Höhenmeter`));b.onclick=()=>{cfg.route=R.id;if(!R.g[cfg.foe])cfg.foe=['last','best','file'].find(k=>R.g[k])||'last';store();ui()};
     if(!roEdit)el.append(b);else{const w=node('div','planrow'),t=node('div'),d=node('button','','Löschen');t.append(node('b','',R.n),node('div','lab',`${kmT(R.len)} km`));d.type='button';d.onclick=()=>sure(d,'Wirklich?',()=>{setRoutes(routes().filter(x=>x!==R));if(!routes().length)roEdit=false;ui()});w.append(t,d);el.append(w)}
   }
-  let e=$('roedit');if(!e){e=node('button','quiet');e.id='roedit';e.type='button';e.onclick=()=>{roEdit=!roEdit;ui()};$('roadd').after(e)}e.hidden=!l.length;e.textContent=roEdit?'Fertig':'Bearbeiten';
+  let e=$('roedit');if(!e){e=node('button','quiet');e.id='roedit';e.type='button';e.onclick=()=>{roEdit=!roEdit;ui()};$('rostrava').after(e)}e.hidden=!l.length;e.textContent=roEdit?'Fertig':'Bearbeiten';
   const R=routeById(cfg.route),ks=R?Object.keys(FOE).filter(k=>R.g[k]):[];$('rofoe').hidden=!ks.length;$('foes').innerHTML='';
-  if(ks.length)for(const [k,t] of [...ks.map(k=>[k,k==='file'?'Zeit der Datei':FOE[k]+' Fahrt']),['','Niemand']]){const b=node('button','',t);b.type='button';b.setAttribute('aria-pressed',(R.g[cfg.foe]?cfg.foe:'')===k);b.onclick=()=>{cfg.foe=k;store();ui()};$('foes').append(b)}
+  if(ks.length)for(const [k,t] of [...ks.map(k=>[k,k==='file'?R.s?'Ausfahrt':'Zeit der Datei':FOE[k]+' Fahrt']),['','Niemand']]){const b=node('button','',t);b.type='button';b.setAttribute('aria-pressed',(R.g[cfg.foe]?cfg.foe:'')===k);b.onclick=()=>{cfg.foe=k;store();ui()};$('foes').append(b)}
+}
+/* ---------- Strava ----------
+   Ohne eigenen Server: Der Nutzer legt bei Strava seinen eigenen Zugang an. Kennung, Schlüssel und Token liegen nur im Speicher dieses
+   Browsers. Sie kommen nie in die Sicherung, in Links oder ins Protokoll. Gelesen werden nur Aktivitäten, geschrieben wird nichts. */
+const stGet=()=>{try{const o=JSON.parse(localStorage.getItem('strava'));return o&&typeof o==='object'?o:{}}catch(e){return{}}},stSet=o=>{try{localStorage.setItem('strava',JSON.stringify(o));return true}catch(e){return false}};
+const stBack=()=>location.origin+location.pathname;
+let stOpen=false,stEdit=false,stList=[],stPage=0,stEnd=false,stBusy='',stErr='',stFresh=0,stJob=null;
+class StErr extends Error{constructor(t,again){super(t);this.again=again}} // again: neu anmelden hilft
+async function stToken(body){
+  const c=stGet();let r;
+  try{r=await limit(fetch('https://www.strava.com/oauth/token',{method:'POST',body:new URLSearchParams({client_id:c.id,client_secret:c.sec,...body})}),20000)}catch(e){throw new StErr('Strava ist gerade nicht erreichbar')}
+  if(!r.ok)throw new StErr(r.status===429?'Zu viele Anfragen an Strava, warte 15 Minuten':r.status>=500?'Strava hat gerade eine Störung':'Strava hat die Anmeldung abgelehnt',r.status>=400&&r.status<500&&r.status!==429);
+  const j=await r.json();if(!j.access_token||!j.refresh_token)throw new StErr('Strava hat unerwartet geantwortet');
+  const n={...stGet(),at:j.access_token,rt:j.refresh_token,exp:+j.expires_at||0};stSet(n);return n;
+}
+async function stAccess(force){
+  const c=stGet();if(!c.rt)throw new StErr('Noch nicht mit Strava verbunden',true);
+  if(!force&&c.at&&c.exp*1000>now()+300e3)return c.at;
+  stJob=stJob||stToken({grant_type:'refresh_token',refresh_token:c.rt}).finally(()=>stJob=null);return(await stJob).at;
+}
+async function stApi(path){
+  for(let k=0;;k++){
+    const t=await stAccess(k>0);let r;
+    try{r=await limit(fetch('https://www.strava.com/api/v3/'+path,{headers:{Authorization:'Bearer '+t}}),30000)}catch(e){throw new StErr('Strava ist gerade nicht erreichbar')}
+    if(r.ok)return r.json();
+    if(r.status===401&&!k)continue;
+    throw new StErr(r.status===401?'Die Verbindung zu Strava ist abgelaufen':r.status===403?'Strava verweigert den Zugriff. Prüfe dein Abo und die Freigabe für Aktivitäten':r.status===404?'Diese Fahrt gibt es bei Strava nicht mehr':r.status===429?'Zu viele Anfragen an Strava, warte 15 Minuten':`Strava meldet Fehler ${r.status}`,r.status===401);
+  }
+}
+function stConnect(){
+  const c=stGet(),st=[...crypto.getRandomValues(new Uint8Array(12))].map(x=>x.toString(16).padStart(2,'0')).join('');
+  if(!stSet({...c,st,stT:now()})){say('Der Speicher ist voll.',true);return}
+  location.href='https://www.strava.com/oauth/authorize?'+new URLSearchParams({client_id:c.id,response_type:'code',redirect_uri:stBack(),approval_prompt:'auto',scope:'read,activity:read_all',state:st});
+}
+async function stReturn(q){ // zurück von der Anmeldung bei Strava
+  const p=new URLSearchParams(q);if(!p.has('state')||!(p.has('code')||p.has('error')))return false;
+  const c=stGet(),ok=c.st&&c.st===p.get('state')&&now()-c.stT<30*60e3;if(ok){const n={...c};delete n.st;delete n.stT;stSet(n)}
+  if(!rec.length&&!run){cfg.mode='route';store()}showTab('drive');stOpen=true;
+  if(!ok)say('Diese Anmeldung bei Strava passt nicht zu diesem Browser. Starte sie noch einmal hier in der App.',true);
+  else if(p.has('error'))say('Die Freigabe bei Strava wurde abgebrochen.',true);
+  else if(!/activity:read/.test(p.get('scope')||''))say('Strava hat keinen Zugriff auf deine Aktivitäten bekommen. Lass beim Verbinden den Haken bei den Aktivitäten gesetzt.',true);
+  else try{stBusy='Verbinde …';stravaUi();await stToken({grant_type:'authorization_code',code:p.get('code')});stBusy='';say('Mit Strava verbunden.');stFresh=0;stMore()}catch(e){stBusy='';say(why(e)+'. Prüfe Client-ID und Schlüssel und versuche es noch einmal.',true)}
+  ui();stravaUi();return true;
+}
+async function stMore(){ // nächste Ausfahrten nachladen, Läufe und Krafttraining werden übersprungen
+  if(stBusy||stEnd)return;stBusy='Lade Fahrten …';stErr='';stravaUi();
+  try{
+    for(let k=0,n=0;k<4&&n<8&&!stEnd;k++){
+      const a=await stApi(`athlete/activities?per_page=50&page=${stPage+1}`);if(!Array.isArray(a))throw new StErr('Strava hat unerwartet geantwortet');
+      stPage++;stEnd=a.length<50;
+      for(const x of a){const t=x.sport_type||x.type||'',l=x.map&&x.map.summary_polyline;if(/Ride$/.test(t)&&t!=='VirtualRide'&&!x.trainer&&l&&x.distance>=500&&!stList.some(y=>y.id===String(x.id))){stList.push({id:String(x.id),n:String(x.name||'Fahrt'),t:Date.parse(x.start_date),d:+x.distance,h:+x.total_elevation_gain||0,l:readLine(String(l))});n++}}
+    }
+  }catch(e){stErr=why(e)+'.';if(e.again)stLost()}
+  stBusy='';stravaUi();
+}
+const stLost=()=>{const c=stGet();delete c.at;delete c.rt;delete c.exp;stSet(c)}; // Kennung und Schlüssel bleiben für „Neu verbinden“
+async function stRoute(id,name){ // eine Aktivität als Strecke holen, vorhandene Strecke und eigene Zeiten behalten
+  if(!name){const x=await stApi('activities/'+id);name=stName(x.name||'Fahrt',Date.parse(x.start_date))}
+  let j=await stApi(`activities/${id}/streams?keys=latlng,altitude,time&key_by_type=true`);
+  if(Array.isArray(j))j=Object.fromEntries(j.map(x=>[x.type,x]));
+  const L=j&&j.latlng&&j.latlng.data,H=j&&j.altitude&&j.altitude.data,T=j&&j.time&&j.time.data;if(!Array.isArray(L)||!L.length)throw new StErr('Diese Fahrt hat keinen Kartenverlauf');
+  const p=[];L.forEach((q,i)=>{if(Array.isArray(q)&&Math.abs(q[0])<=90&&Math.abs(q[1])<=180)p.push({la:+q[0],lo:+q[1],h:H&&Number.isFinite(H[i])?H[i]:null,t:T&&Number.isFinite(T[i])?T[i]:NaN})});
+  const o=routeOf(p,name),old=stravaOld(),k=routes().find(x=>x.s===id)||null,q=k||old[id];
+  const R=cleanRoute({...o.r,s:id,sa:now(),...(q?{id:q.id}:{}),g:{...o.r.g,...(q&&q.g.last?{last:q.g.last}:{}),...(q&&q.g.best?{best:q.g.best}:{})}});
+  if(k){if(!setRoutes(routes().map(x=>x===k?R:x)))return null}
+  else{if(routes().length>=40){say('Es sind schon 40 Strecken gespeichert. Lösche zuerst eine.',true);return null}if(!setRoutes([R,...routes()]))return null}
+  if(old[id]){delete old[id];setStravaOld(old)}
+  return{R,halt:o.halt,neu:!q};
+}
+const stName=(n,t)=>`${n.slice(0,44)}, ${df('st',{day:'numeric',month:'short',year:'2-digit'}).format(t)}`;
+async function stPick(x){
+  if(stBusy)return;stBusy='Lade Strecke …';stErr='';stravaUi();
+  try{const o=await stRoute(x.id,stName(x.n,x.t));if(o){cfg.route=o.R.id;if(!o.R.g[cfg.foe])cfg.foe=['last','best','file'].find(k=>o.R.g[k])||'last';store();stOpen=false;say(`„${o.R.n}“ geladen.${o.halt>=30?` ${hhmm(o.halt).replace(/^0 Minuten$/,'Unter 1 Minute')} Stand herausgerechnet.`:''}`)}}
+  catch(e){stErr=why(e)+'.';if(e.again)stLost()}
+  stBusy='';ui();stravaUi();if(!stOpen)$('hname').scrollIntoView({block:'center'});
+}
+async function stravaFresh(){ // abgelaufene und bald ablaufende Strecken still neu holen
+  if(stFresh&&now()-stFresh<3600e3||run||elapsed||!stGet().rt||navigator.onLine===false)return;stFresh=now();
+  const ids=[...Object.keys(stravaOld()),...routes().filter(x=>x.s&&now()-x.sa>6*864e5).map(x=>x.s)].slice(0,15);
+  for(const id of ids)try{if(run||elapsed)return;await stRoute(id);ui()}catch(e){if(e.again){stLost();return}if(/nicht mehr/.test(why(e))){const o=stravaOld();delete o[id];setStravaOld(o);const k=routes().find(x=>x.s===id);if(k)setRoutes(routes().filter(x=>x!==k));continue}if(!/Kartenverlauf|Strecke|Höhen/.test(why(e)))return}
+}
+function miniMap(l){ // kleiner Kartenumriss
+  if(!l||l.length<2)return'';const c=Math.cos(l[0][0]*Math.PI/180),X=l.map(p=>p[1]*c),Y=l.map(p=>-p[0]),a=Math.min(...X),b=Math.min(...Y),w=Math.max(...X)-a,h=Math.max(...Y)-b,m=Math.max(w,h*2,1e-6);
+  return`<svg viewBox="-4 -4 108 58" aria-hidden="true"><path d="M${l.map((_,i)=>`${((X[i]-a)/m*100+(100-w/m*100)/2).toFixed(1)} ${((Y[i]-b)/m*100+(50-h/m*100)/2).toFixed(1)}`).join('L')}" fill="none" stroke="var(--ist)" stroke-width="2.500" stroke-linejoin="round"/></svg>`.replace('2.500','2.5');
+}
+function stravaUi(){
+  const el=$('stbox'),c=stGet();el.hidden=!stOpen;$('rostrava').setAttribute('aria-expanded',stOpen);if(!stOpen){el.innerHTML='';return}
+  const btn=(l,cls,fn,to)=>{const b=node('button',cls,l);b.type='button';b.disabled=!!stBusy;b.onclick=()=>fn(b);to.append(b);return b},bar=node('div','bar');
+  el.innerHTML='';
+  if(!c.rt&&(stEdit||!c.id||!c.sec)){
+    const ol=node('ol'),li=t=>{const e=node('li','',t);ol.append(e);return e},a=node('a','','strava.com/settings/api');a.href='https://www.strava.com/settings/api';a.target='_blank';a.rel='noopener';
+    const l1=li('Öffne ');l1.append(a,' und lege eine App an. Name und Website sind egal. Du brauchst dafür ein Strava-Abo.');
+    const l2=li('Trag bei „Authorization Callback Domain“ das ein: ');l2.append(node('b','',location.hostname));
+    li('Kopiere Client-ID und Client-Schlüssel (Client Secret) hierher.');
+    const g=node('div','group'),inp=(l,id,type,v)=>{const w=node('label','one'),i=node('input');w.append(node('span','',l),i);i.id=id;i.type=type;i.autocomplete='off';i.autocapitalize='off';i.spellcheck=false;i.value=v||'';g.append(w);return i},i1=inp('Client-ID','stid','text',c.id),i2=inp('Client-Schlüssel','stsec','password',c.sec);i1.inputMode='numeric';
+    btn('Mit Strava verbinden','primary',()=>{const id=i1.value.trim(),sec=i2.value.trim();if(!/^\d{2,12}$/.test(id)){say('Die Client-ID besteht nur aus Ziffern.',true);return}if(!/^[\w-]{20,100}$/.test(sec)){say('Der Client-Schlüssel fehlt oder ist unvollständig.',true);return}stEdit=false;stSet({...stGet(),id,sec});stConnect()},bar);
+    btn('Schließen','',()=>{stOpen=stEdit=false;stravaUi()},bar);
+    el.append(node('h3','','Einmalig mit Strava verbinden'),ol,g,bar,node('p','lab','Beides bleibt in diesem Browser. Es steht nicht im öffentlichen Programmcode und nicht in deiner Sicherung. Beim Verbinden verlässt du kurz die App, ein verbundener Kickr wird dabei getrennt.'));return;
+  }
+  if(!c.rt){
+    el.append(node('h3','','Strava'));if(stErr)el.append(node('p','',stErr));if(stBusy)el.append(node('p','lab',stBusy));
+    btn(stErr?'Neu verbinden':'Mit Strava verbinden','primary',stConnect,bar);btn('Zugangsdaten ändern','',()=>{stEdit=true;stravaUi()},bar);el.append(bar);return;
+  }
+  el.append(node('h3','','Deine Ausfahrten'));
+  for(const x of stList){
+    const b=btn('','ro',()=>stPick(x),el),i=node('i');i.innerHTML=miniMap(x.l);b.append(i,node('b','',x.n),node('span','lab',`${df('st2',{day:'numeric',month:'short',year:'numeric'}).format(x.t)}, ${kmT(x.d)} km, ${Math.round(x.h)} Hm${routes().some(r=>r.s===x.id)?', geladen':''}`));
+  }
+  if(stErr)el.append(node('p','',stErr));if(stBusy)el.append(node('p','lab',stBusy));else if(!stList.length&&stEnd)el.append(node('p','lab','Keine Ausfahrten mit GPS gefunden.'));
+  if(!stEnd)btn(stErr?'Noch einmal versuchen':'Ältere anzeigen','',stMore,bar);
+  btn('Schließen','',()=>{stOpen=false;stravaUi()},bar);
+  btn('Verbindung trennen','quiet',b=>sure(b,'Wirklich trennen?',stOff),bar);
+  el.append(bar,node('p','lab','Powered by Strava. Strecken von dort holt die App alle 7 Tage neu, länger darf sie sie nicht aufheben. Deine Zeiten bleiben.'));
+}
+function stOff(){
+  const c=stGet();if(c.at)fetch('https://www.strava.com/oauth/deauthorize',{method:'POST',body:new URLSearchParams({access_token:c.at})}).catch(()=>{});
+  localStorage.removeItem('strava');const l=routes();setStravaOld(stubsOf(l,stravaOld()));setRoutes(l.filter(x=>!x.s));stList=[];stPage=0;stEnd=stOpen=false;stErr='';ui();stravaUi();say('Strava ist getrennt. Die Strecken von dort sind entfernt, deine Zeiten bleiben gespeichert.');
 }
 async function routeFiles(fs){
   const bad=[];let last=null,halt=0;newRoutes=newMaps=0;
@@ -2449,7 +2592,7 @@ for(const b of $('ivkind').children)b.onclick=()=>{cfg.ivH=b.dataset.h==='1';hr.
 $('ramp').checked=cfg.ramp;$('ramp').onchange=()=>{cfg.ramp=$('ramp').checked;store();ui()};
 $('beep').checked=cfg.beep;$('beep').onchange=()=>{cfg.beep=$('beep').checked;store();beep(784,150)};
 $('adapt').checked=cfg.adapt;$('adapt').onchange=()=>{cfg.adapt=$('adapt').checked;if(!cfg.adapt&&ease<1){easeNew();apply()}store();draw()};
-$('roadd').onclick=()=>$('rofile').click();$('rofile').onchange=()=>routeFiles([...$('rofile').files]);
+$('roadd').onclick=()=>$('rofile').click();$('rostrava').onclick=()=>{stOpen=!stOpen;stEdit=false;stravaUi();if(stOpen&&stGet().rt&&!stList.length)stMore()};$('rofile').onchange=()=>routeFiles([...$('rofile').files]);
 $('autog').onchange=()=>{cfg.autog=$('autog').checked;store()};
 $('kg').onchange=()=>{const v=Math.round(+$('kg').value);if(v>=35&&v<=180){cfg.kg=v;store()}$('kg').value=cfg.kg;ui()};
 $('auto').checked=cfg.auto;$('auto').onchange=()=>{cfg.auto=$('auto').checked;if(!cfg.auto)disarm();store();draw()};
@@ -3051,6 +3194,7 @@ function importText(text){ // gibt die Zahl neuer Fahrten zurück
     const v=sums(),full=new Set(list.map(o=>String(o&&o.t0)));for(const[t,x]of Object.entries(j.verlauf||{}))if(!v[t]&&Number.isFinite(+t)&&x&&['el','di','kj'].every(k=>Number.isFinite(x[k]))&&['p','h'].every(k=>x[k]===null||Number.isFinite(x[k])))v[t]={el:x.el,di:x.di,kj:x.kj,p:x.p,h:x.h,...('s' in x?{s:Number.isFinite(x.s)?x.s:null,b:Number.isFinite(x.b)?x.b:null}:{}),...(typeof x.n==='string'&&x.n?{n:x.n.slice(0,40)}:{})},n+=!full.has(t);
     for(const t in v){const x=j.verlauf&&j.verlauf[t];if(x&&!('s' in v[t])&&Number.isFinite(x.s)){v[t].s=x.s;v[t].b=Number.isFinite(x.b)?x.b:null}} // Belastung nachtragen, die nur das andere Gerät noch kennt
     setSums(v);
+    if(j.strava&&typeof j.strava==='object'){const have=new Set(routes().map(x=>x.s)),o=stravaOld();for(const k in j.strava)if(!have.has(k)&&!o[k])o[k]=j.strava[k];setStravaOld(o);setStravaOld(stravaOld());stFresh=0}
     if(Array.isArray(j.strecken))for(const o of j.strecken.map(cleanRoute))if(o)addRoute(o);
     if(Array.isArray(j.trainings)){const ls=plans(),neu=j.trainings.map(cleanPlan).filter(p=>p&&!ls.some(x=>x.n===p.n));if(neu.length&&setPlans([...ls,...neu]))newPlans+=neu.length}}
   else if(/<gpx[\s>]/i.test(text)){const R=addRoute(parseGpx(text).r);if(R&&newRoutes)cfg.route=R.id;return 0}
@@ -3096,7 +3240,7 @@ function offerUi(){ // Karte: abweichende Einstellungen erst nach einem Tippen �
   btn('Nicht übernehmen','',()=>{offer=null;rides()});
   el.append(bar);return el;
 }
-const backupText=()=>JSON.stringify({app:'kickr-ergo',version:1,trainings:plans(),strecken:routes(),einstellungen:myCfg(),verlauf:sums(),fahrten:rideKeys().map(readRide).filter(goodRide)});
+const backupText=()=>JSON.stringify({app:'kickr-ergo',version:1,trainings:plans(),strecken:routes().filter(x=>!x.s),strava:stubsOf(routes(),stravaOld()),einstellungen:myCfg(),verlauf:sums(),fahrten:rideKeys().map(readRide).filter(goodRide)});
 /* Erinnerung an die Sicherung: ab 5 Fahrten, die neuer sind als die letzte Sicherung */
 const REMIND=5,WHERE=IOS&&navigator.bluetooth?'in Bluefy':'in diesem Browser';
 const bk=()=>{try{const v=JSON.parse(localStorage.getItem('gesichert'));return v&&typeof v==='object'?v:{}}catch(e){return{}}};
@@ -3251,6 +3395,7 @@ function showRide(t,x){
     const R=o.ro&&routeById(o.ro.id);
     if(R&&R.c)btn('Für Strava, mit Karte',()=>exportFit(a,o.el,o.di,cleanLaps(o.lp),R));
     btn(R&&R.c?'TCX ohne Karte':'TCX sichern',()=>exportTcx(a,o.el,o.di,cleanLaps(o.lp),R));
+    if(!R&&o.ro&&Object.values(stravaOld()).some(x=>x.id===o.ro.id))el.append(node('p','lab','Für die Karte muss die App die Strecke neu aus Strava holen. Öffne dazu im Tab „Training“ die Auswahl „Strecke“ und komm dann zurück.'));
     if(R)el.append(node('p','lab',R.c?'Die Datei mit Karte ist eine FIT-Datei und als virtuelle Fahrt gekennzeichnet. Sie zeigt die ganze Strecke, auch wenn sie vor deiner Haustür beginnt.':'Für die Karte fehlt noch der Verlauf. Lade die GPX-Datei dieser Strecke im Tab „Training“ noch einmal, dann kannst du die Fahrt mit Karte sichern.'));
     if(/Bluefy/i.test(navigator.userAgent)||(IOS&&navigator.bluetooth))btn('Für Safari kopieren',()=>copyLink(o));
   }else{
@@ -3344,6 +3489,7 @@ function home(){
 addEventListener('hashchange',()=>{if(location.hash==='#start'){home();if(run||elapsed)showTab('live')}else importLink()});
 async function boot(){
   note(`Seite geladen, Version ${VER}, Geräte merken ${canRecall()?'ja':'nein'}, Offline-Speicher ${navigator.serviceWorker?'ja':'nein'}, Netz ${navigator.onLine===false?'nein':'ja'}`);
+  if(await stReturn(asked)){recall();return}
   const o=openEnd();
   if(o&&o.go&&now()-(o.t0+o.r[o.r.length-1][0]*1000)<5*60e3){ // die Seite wurde mitten in der Fahrt neu geladen
     if(await otherTab()){elsewhere=true;ui();say('Deine Fahrt läuft schon in einem anderen Tab. Schließ diesen Tab und wechsle dorthin.',true);return}
