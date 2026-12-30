@@ -46,3 +46,9 @@ Die Diagramme lassen sich in der Live-Ansicht im Vollbild anzeigen, zusammen mit
 Das Verbindungsprotokoll im Tab „Training“ hält fest, wann sich Geräte verbinden, wann Werte ausbleiben und was die App dagegen tut. Es bleibt im Browser (höchstens 500 Zeilen) und lässt sich kopieren oder teilen.
 
 In den Vollbildern erscheint beim Tippen eine Leiste mit Minus, Pause und Plus.
+
+Die App schätzt deine FTP aus dem Verhältnis von Leistung und Puls der letzten 12 Fahrten (höchstens 120 Tage alt), hochgerechnet auf 86 % des Maximalpulses. Sie zeigt eine Spanne und übernimmt nichts von selbst.
+
+„Reserve“ ist die W′-Bilanz: oberhalb der FTP leert sie sich, darunter füllt sie sich wieder. Gerechnet wird mit festen 20 kJ.
+
+Liegt der Puls in einem Intervall mindestens 10 Schläge über dem üblichen Wert, werden die Belastungen in Schritten von 3 % leichter, höchstens um 15 %. Abschaltbar in den Einstellungen.
