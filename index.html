@@ -336,6 +336,14 @@ body.full{overflow:hidden}
   .full #win .tabs button{min-height:calc(40px*var(--t))}
   .full #chart{padding-right:calc(60px + env(safe-area-inset-right))}
 }
+.full.fhill #chart{grid-template-rows:auto auto auto minmax(0,1fr) auto}
+.full #hill:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;align-items:baseline;min-width:0}
+.full #hill p{display:contents}
+.full #hill small{grid-area:2/1/auto/-1}
+@media(max-height:600px) and (orientation:portrait){.full.fhill #fullvals div:nth-child(n+7){display:none}} /* sehr kleine Bildschirme: Platz für die Diagramme */
+.full #hlb{grid-column:1/-1;height:calc(30px + 24px*var(--t));margin-top:4px}
+@media(min-width:700px) and (min-height:521px){.full #hill:not([hidden]){font-size:calc(20px*var(--t))}.full #hill small{font-size:calc(16px*var(--t))}.full #hlb{height:calc(60px + 34px*var(--t))}}
+@media(max-height:520px) and (orientation:landscape){.full.fhill #chart{grid-template-rows:auto auto minmax(0,1fr) auto}.full.fhill #fullvals{grid-area:2/1/5/2}.full #hill:not([hidden]){grid-area:1/2/3/3;grid-template-columns:auto minmax(0,1fr) auto}.full #hill small{grid-area:1/2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.full #hill #hlr{grid-area:1/3}.full.fhill #cv{grid-area:3/2}.full.fhill #win,.full.fhill.ctlon #chart>.ctl{grid-area:4/2}.full #hlb{height:calc(26px + 14px*var(--t))}}
 .full #dock{z-index:6;inset:calc(60px + env(safe-area-inset-top)) 0 auto;background:none;border:0;padding:0 14px;pointer-events:none}
 .full #dock .acts,.full nav{display:none!important}
 .full #msg{top:0;bottom:auto;margin:0 auto}
@@ -573,6 +581,7 @@ body[data-tab=live] main{overflow-anchor:none}
       <div id="rofoe" hidden><p class="lab">Vergleichen mit</p><div class="tabs" id="foes"></div></div>
       <div class="group">
         <label class="check"><span>Anstiege zeigen<small>Bei längeren Anstiegen erscheint 300 m vorher das Profil, eingefärbt nach Steigung.</small></span><input type="checkbox" id="hillc"></label>
+        <label class="check" id="hillfl"><span>Anstiege auch über den Diagrammen<small>Zeigt das Profil zusätzlich, wenn die Diagramme im Vollbild offen sind.</small></span><input type="checkbox" id="hillf"></label>
         <label class="check"><span>3D-Landschaft (Versuch)<small>Zeigt in „Live“ echtes Gelände, Wald, Wasser und Häuser an deiner Strecke. Braucht Internet, etwas Datenvolumen und mehr Akku.</small></span><input type="checkbox" id="d3"></label>
         <label class="check" id="d3l"><span>3D einfacher zeichnen<small>Ohne Schatten und mit weniger Bäumen. Hilft, wenn es ruckelt oder der Akku schnell leer wird.</small></span><input type="checkbox" id="d3lite"></label>
         <label class="check"><span>Nach Puls fahren<small>Die App hält deinen Ziel-Puls. Die Steigung ändert dann nur dein Tempo, nicht die Watt.</small></span><input type="checkbox" id="rohr"></label>
@@ -727,7 +736,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=43;
+const VER=44;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -791,7 +800,7 @@ const limit=(p,ms)=>{let t;return Promise.race([p,new Promise((_,no)=>t=setTimeo
 const fmt=s=>{s=Math.max(0,Math.round(s));const h=s/3600|0,m=(s%3600)/60|0,x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
 
 /* ---------- Einstellungen ---------- */
-const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,adapt:true,kg:75,autog:true,roHr:false,d3:false,d3lite:false,hill:true,route:'',foe:'last',blocks:[],fields:null,charts:null,win:10,theme:'dark',auto:true,zoom:1,scene:!matchMedia('(prefers-reduced-motion:reduce)').matches};
+const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,adapt:true,kg:75,autog:true,roHr:false,d3:false,d3lite:false,hill:true,hillf:true,route:'',foe:'last',blocks:[],fields:null,charts:null,win:10,theme:'dark',auto:true,zoom:1,scene:!matchMedia('(prefers-reduced-motion:reduce)').matches};
 let cfg={...DEF};
 try{cfg={...DEF,...JSON.parse(localStorage.getItem('kickr-ergo')||'{}')}}catch(e){}
 const store=()=>{try{localStorage.setItem('kickr-ergo',JSON.stringify(cfg))}catch(e){}};
@@ -1884,8 +1893,10 @@ function hillHtml(R,c,px){ // Stücke gleicher Länge, so viele wie lesbar neben
   return`<div class="hill"><svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">${p}</svg><div aria-hidden="true">${z}</div></div>`;
 }
 let hlk='',hlx=-1;
-function hillUi(q){ // Karte im großen Bild
-  $('hill').hidden=!q;if(!q||!scn.big)return;
+function hillUi(q){ // Karte im großen Bild und über den Diagrammen im Vollbild
+  const el=$('hill'),host=$(fullOn?'chart':'scene');if(el.parentNode!==host){if(fullOn)$('fullvals').after(el);else $('bigseg').before(el)}
+  el.hidden=!q;if(document.body.classList.toggle('fhill',fullOn&&!!q)!==hillUi.f){hillUi.f=fullOn&&!!q;drawn=''} // Diagramme an die neue Höhe anpassen
+  if(!q||!(scn.big||fullOn))return;
   txt('hlt',q.on?`Anstieg ${q.i+1} von ${q.n}`:`Anstieg in ${mT(q.left)}`);txt('hlr',q.on?`noch ${mT(q.left)}`:mT(q.c.len));txt('hls',`${q.on?'noch ':''}${q.up} Höhenmeter, Ø\u00a0${dec(q.c.up/q.c.len*100,1)}\u00a0%, bis ${dec(q.c.max*100,0)}\u00a0%`);
   const k=[q.R.id,q.i,$('hlb').clientWidth,cfg.zoom].join();if(k!==hlk){hlk=k;hlx=-1;$('hlp').innerHTML=hillHtml(q.R,q.c,$('hlb').clientWidth)}
   const x=Math.round(q.x*1000)/1000;if(x!==hlx){hlx=x;$('hlv').style.transform=`scaleX(${x})`;$('hlm').style.transform=`translateX(${x*100}%)`}
@@ -1893,10 +1904,10 @@ function hillUi(q){ // Karte im großen Bild
 function roadTime(R,p){let t=0,v=5;for(let d=0;d<R.len;d+=100){const e=Math.min(100,R.len-d);v=Math.min(17,roadV(p,(hAt(R,d+e)-hAt(R,d))/e));t+=e/Math.max(.8,v)}return Math.round(t/60)*60} // bergab höchstens 60 km/h
 const hhmm=s=>{const m=Math.round(s/60);return m<60?`${m} Minuten`:`${Math.floor(m/60)}:${String(m%60).padStart(2,'0')} Stunden`};
 function routeUi(){
-  const l=routes(),k=[l.map(x=>x.id+x.n+Object.keys(x.g)).join(),cfg.route,cfg.foe,roEdit,cfg.kg,cfg.autog,cfg.roHr,cfg.d3,cfg.d3lite,cfg.hill,roF.d,roF.h].join('|');if(k===roKey)return;roKey=k;
+  const l=routes(),k=[l.map(x=>x.id+x.n+Object.keys(x.g)).join(),cfg.route,cfg.foe,roEdit,cfg.kg,cfg.autog,cfg.roHr,cfg.d3,cfg.d3lite,cfg.hill,cfg.hillf,roF.d,roF.h].join('|');if(k===roKey)return;roKey=k;
   if(!routeById(cfg.route)&&l.length){cfg.route=l[0].id;store()}
   const many=l.length>=6;if(many&&!roFlt){roFlt=filterUi(roF,routeUi);$('rolist').before(roFlt)}if(roFlt){if(!many&&filtered(roF))roFlt.clear();roFlt.hidden=!many}
-  const el=$('rolist'),show=l.filter(x=>fits(roF,x.len/1000,climb(x)));el.innerHTML='';if(!show.length&&l.length)el.append(node('p','lab','Keine gespeicherte Strecke passt zum Filter.'));$('rohelp').hidden=l.length>0&&!roEdit;$('autog').checked=cfg.autog;$('d3').checked=cfg.d3;$('hillc').checked=cfg.hill;$('d3lite').checked=cfg.d3lite;$('d3l').hidden=!cfg.d3;$('rohr').checked=cfg.roHr;$('autogl').hidden=cfg.roHr;if(document.activeElement!==$('kg'))$('kg').value=cfg.kg;
+  const el=$('rolist'),show=l.filter(x=>fits(roF,x.len/1000,climb(x)));el.innerHTML='';if(!show.length&&l.length)el.append(node('p','lab','Keine gespeicherte Strecke passt zum Filter.'));$('rohelp').hidden=l.length>0&&!roEdit;$('autog').checked=cfg.autog;$('d3').checked=cfg.d3;$('hillc').checked=cfg.hill;$('hillf').checked=cfg.hillf;$('hillfl').hidden=!cfg.hill;$('d3lite').checked=cfg.d3lite;$('d3l').hidden=!cfg.d3;$('rohr').checked=cfg.roHr;$('autogl').hidden=cfg.roHr;if(document.activeElement!==$('kg'))$('kg').value=cfg.kg;
   for(const R of show){
     const b=node('button','ro'),i=node('i');b.type='button';b.setAttribute('aria-pressed',R.id===cfg.route);i.innerHTML=routeSvg(R);
     b.append(i,node('b','',R.n),node('span','lab',`${kmT(R.len)} km, ${climb(R)} Höhenmeter`));b.onclick=()=>{cfg.route=R.id;if(!R.g[cfg.foe])cfg.foe=['last','best','file'].find(k=>R.g[k])||'last';store();ui()};
@@ -2590,6 +2601,7 @@ function fullDraw(){
     fullKey=key;$('fullvals').innerHTML='';
     fullCells=cfg.fields.map(k=>{const e=node('div',['o','p','w10','w30'].includes(k)?'p':''),b=node('b');e.append(b,node('span','lab',FIELD[k][1]));$('fullvals').append(e);return[k,b]});
   }
+  hillUi(cfg.hillf?climbNow():null);
   const s=stats(),l=s.n?loadOf(s.np,s.n,cfg.ftp):null,seg=!$('seg').hidden&&now()-bumpAt>3000; // nach dem Verstellen kurz das neue Ziel zeigen
   for(const [k,b] of fullCells){const v=String(FIELD[k][2](s,l)??'–');txt(b,v);b.classList.toggle('long',v.length>5)}
   txt('fsn',armed?WAIT:hr.alarm&&run&&hrMode()?hr.alarm:!run&&elapsed>0?'Pause':seg?$('segname').textContent:hrMode()?'Ziel-Puls':'Ziel in Watt');
@@ -2817,6 +2829,7 @@ $('beep').checked=cfg.beep;$('beep').onchange=()=>{cfg.beep=$('beep').checked;st
 $('adapt').checked=cfg.adapt;$('adapt').onchange=()=>{cfg.adapt=$('adapt').checked;if(!cfg.adapt&&ease<1){easeNew();apply()}store();draw()};
 $('roadd').onclick=()=>$('rofile').click();$('rostrava').onclick=()=>{stOpen=!stOpen;stEdit=false;stravaUi();if(stOpen&&stGet().rt&&!stList.length)stMore()};$('rofile').onchange=()=>routeFiles([...$('rofile').files]);
 for(const b of document.querySelectorAll('.gauto'))b.onclick=()=>{cfg.autog=!cfg.autog;road.hold=0;store();draw();if(tab==='drive')ui()}; // der Gang bleibt, nur wer schaltet, ändert sich
+$('hillf').onchange=()=>{cfg.hillf=$('hillf').checked;store();ui()};
 $('hillc').onchange=()=>{cfg.hill=$('hillc').checked;store();ui()};
 $('d3lite').onchange=()=>{cfg.d3lite=$('d3lite').checked;w3.avg=33;w3.slow=0;if(w3.W)w3.W.quality(cfg.d3lite?2:0);store();ui()};
 $('d3').onchange=()=>{cfg.d3=$('d3').checked;w3.off='';store();ui()};
