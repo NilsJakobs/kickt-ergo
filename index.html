@@ -255,6 +255,24 @@ canvas{width:100%;height:150px;display:block}
   body:not(.big).road #scene:has(~#seg:not([hidden])) #bigbtn{top:auto;bottom:0}
 }
 body.road #course{height:20px;margin:0 0 6px}
+#course:has(.hill) #veil,#course:has(.hill) #pos{bottom:calc(14px*var(--t))}
+body.road #course.tall{height:calc(24px + 13px*var(--t));margin-bottom:0}
+/* Anstieg: Profil in Farben nach Steigung, darunter die Prozente je Stück */
+.hill{display:flex;flex-direction:column;height:100%}
+.hill svg{flex:1;min-height:0;width:100%}
+.hill div{display:flex;font:600 calc(11.5px*var(--t))/calc(14px*var(--t)) var(--num);letter-spacing:-.03em;color:var(--text)}
+.hill i{flex:1 1 0;min-width:0;text-align:center;font-style:normal;white-space:nowrap}
+#hill{display:none}
+.big #hill:not([hidden]){display:block;position:absolute;left:calc(14px + env(safe-area-inset-left));top:calc(26px + 40px*var(--t) + env(safe-area-inset-top));width:min(calc(270px + 110px*var(--t)),calc(100% - 90px - env(safe-area-inset-right)));padding:9px 14px 8px;border-radius:14px;background:color-mix(in srgb,var(--glass) 88%,transparent);pointer-events:none}
+#hill p{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 10px;margin:0;font-weight:600;font-size:calc(16px*var(--t));white-space:nowrap}
+#hill small{display:block;color:var(--dim);font-size:calc(13px*var(--t));line-height:1.35}
+#hlr{color:var(--soll)}
+#hlb{position:relative;overflow:hidden;height:calc(50px + 28px*var(--t));margin-top:6px}
+#hlp{height:100%}
+#hlv{position:absolute;inset:0 0 calc(14px*var(--t));background:var(--glass);opacity:.6;transform-origin:0 0}
+#hlm{position:absolute;inset:0 0 calc(14px*var(--t));border-left:3px solid var(--text)}
+@media(min-width:760px) and (min-height:600px){.big #hill:not([hidden]){width:min(calc(330px + 130px*var(--t)),60vw);padding:12px 18px 11px}#hill p{font-size:calc(21px*var(--t))}#hill small{font-size:calc(16px*var(--t))}#hlb{height:calc(80px + 34px*var(--t));margin-top:8px}}
+@media(max-height:520px) and (orientation:landscape){.big #hill:not([hidden]){width:min(300px,44vw);padding:7px 12px 6px}#hlb{height:calc(36px + 14px*var(--t))}}
 body.big{overflow:hidden}
 .big #scene{position:fixed;inset:0;z-index:5;height:auto;margin:0;border-radius:0}
 .big #bigbtn{right:calc(6px + env(safe-area-inset-right));top:calc(6px + env(safe-area-inset-top))}
@@ -554,6 +572,7 @@ body[data-tab=live] main{overflow-anchor:none}
       <p class="lab" id="rohelp">Geht mit GPX-Dateien aus Komoot, Strava, Garmin und anderen, geplant oder gefahren. Aus Strava kannst du deine Ausfahrten auch direkt wählen. Halte an Ampeln werden herausgerechnet. Der Verlauf bleibt auf deinem Gerät, bis du eine Fahrt mit Karte weitergibst. Für das Kartenbild fragt die App den gezeigten Ausschnitt bei OpenStreetMap ab, für die 3D-Landschaft die Umgebung der Strecke bei OpenFreeMap und Amazon. Höhen: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a>, unter anderem Copernicus EU-DEM.</p>
       <div id="rofoe" hidden><p class="lab">Vergleichen mit</p><div class="tabs" id="foes"></div></div>
       <div class="group">
+        <label class="check"><span>Anstiege zeigen<small>Bei längeren Anstiegen erscheint 300 m vorher das Profil, eingefärbt nach Steigung.</small></span><input type="checkbox" id="hillc"></label>
         <label class="check"><span>3D-Landschaft (Versuch)<small>Zeigt in „Live“ echtes Gelände, Wald, Wasser und Häuser an deiner Strecke. Braucht Internet, etwas Datenvolumen und mehr Akku.</small></span><input type="checkbox" id="d3"></label>
         <label class="check" id="d3l"><span>3D einfacher zeichnen<small>Ohne Schatten und mit weniger Bäumen. Hilft, wenn es ruckelt oder der Akku schnell leer wird.</small></span><input type="checkbox" id="d3lite"></label>
         <label class="check"><span>Nach Puls fahren<small>Die App hält deinen Ziel-Puls. Die Steigung ändert dann nur dein Tempo, nicht die Watt.</small></span><input type="checkbox" id="rohr"></label>
@@ -636,6 +655,7 @@ body[data-tab=live] main{overflow-anchor:none}
       <button id="bigbtn" type="button"></button>
       <button id="d3btn" type="button" hidden></button>
       <a id="d3src" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" hidden>OpenFreeMap © OpenMapTiles Data from OpenStreetMap</a>
+      <div id="hill" hidden><p><span id="hlt"></span><span id="hlr" class="num"></span></p><small id="hls"></small><div id="hlb"><div id="hlp"></div><div id="hlv"></div><div id="hlm"></div></div></div>
       <div id="bigseg"><span id="bsn"></span><b id="bsl" class="num"></b></div>
       <div id="bigvals"><div class="z"><b id="bz" class="num"></b><span id="bzl"></span></div><div class="p"><b id="bp" class="num"></b><span>Watt</span></div><div><b id="bh" class="num"></b><span>Puls</span></div><div><b id="bc" class="num"></b><span>U/min</span></div><div><b id="bt" class="num"></b><span>Zeit</span></div><section class="ctl"><button type="button" class="num" data-d="-5"></button><button type="button" class="cgo primary"></button><button type="button" class="num" data-d="5"></button><button type="button" class="gauto" hidden></button></section></div>
     </div>
@@ -707,7 +727,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=42;
+const VER=43;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -771,7 +791,7 @@ const limit=(p,ms)=>{let t;return Promise.race([p,new Promise((_,no)=>t=setTimeo
 const fmt=s=>{s=Math.max(0,Math.round(s));const h=s/3600|0,m=(s%3600)/60|0,x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
 
 /* ---------- Einstellungen ---------- */
-const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,adapt:true,kg:75,autog:true,roHr:false,d3:false,d3lite:false,route:'',foe:'last',blocks:[],fields:null,charts:null,win:10,theme:'dark',auto:true,zoom:1,scene:!matchMedia('(prefers-reduced-motion:reduce)').matches};
+const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,adapt:true,kg:75,autog:true,roHr:false,d3:false,d3lite:false,hill:true,route:'',foe:'last',blocks:[],fields:null,charts:null,win:10,theme:'dark',auto:true,zoom:1,scene:!matchMedia('(prefers-reduced-motion:reduce)').matches};
 let cfg={...DEF};
 try{cfg={...DEF,...JSON.parse(localStorage.getItem('kickr-ergo')||'{}')}}catch(e){}
 const store=()=>{try{localStorage.setItem('kickr-ergo',JSON.stringify(cfg))}catch(e){}};
@@ -1842,13 +1862,41 @@ function routeSvg(R,cls='prof'){ // Höhenprofil, steile Stellen in den Farben d
   for(let i=0;i<n-1;i+=k){const j=Math.min(n-1,i+k),g=(R.h[j]-R.h[i])/10/((j-i)*R.st),c=ZC[g<.02?0:g<.04?1:g<.06?2:g<.09?3:4],x0=(i/(n-1)*1000).toFixed(1),x1=(j/(n-1)*1000).toFixed(1);o[c]=(o[c]||'')+`M${x0} 100V${Y(R.h[i])}L${x1} ${Y(R.h[j])}V100Z`}
   return`<svg class="${cls} fine" viewBox="0 0 1000 100" preserveAspectRatio="none" role="img" aria-label="Höhenprofil">${Object.entries(o).map(([c,d])=>`<path d="${d}" style="fill:${c}"/>`).join('')}</svg>`;
 }
+/* Längere Anstiege: ab 500 m Länge, 3 % im Schnitt und 20 Höhenmetern. Gesucht wird im Profil abzüglich 2 % Steigung: Flache Anläufe
+   gehören dann nicht dazu, kurze Dellen trennen einen Anstieg aber auch nicht. */
+const CLIMBS=new WeakMap();
+function climbsOf(R){
+  let l=CLIMBS.get(R);if(l)return l;l=[];const st=R.st,h=i=>R.h[i]/10,x=i=>h(i)-.02*i*st;let a=0,b=0;
+  const end=()=>{const len=(b-a)*st,up=h(b)-h(a);if(len>=500&&up>=20&&up/len>=.03){const k=Math.max(1,Math.round(100/st));let m=0;for(let i=a+k;i<=b;i++)m=Math.max(m,(h(i)-h(i-k))/(k*st));l.push({a:a*st,b:Math.min(R.len,b*st),len,up,max:m})}};
+  for(let i=1;i<R.h.length;i++){if(x(i)>x(b))b=i;else if(x(i)<=x(a)&&a===b)a=b=i;else if(x(i)<x(a)||x(b)-x(i)>Math.max(8,.2*(x(b)-x(a)))){end();a=b=i}}
+  end();CLIMBS.set(R,l);return l;
+}
+const upTo=(R,from,to)=>{let s=0,q=hAt(R,from);for(let d=from+R.st;d<to+R.st;d+=R.st){const e=hAt(R,Math.min(d,to));s+=Math.max(0,e-q);q=e}return Math.round(s)};
+const mT=m=>m<1000?Math.max(10,Math.round(m/10)*10)+'\u00a0m':kmT(m)+'\u00a0km';
+function climbNow(){ // Anstieg, in dem du bist oder der gleich beginnt
+  if(!cfg.hill||!onRoad()||!road.r)return null;const R=road.r,l=climbsOf(R),i=l.findIndex(c=>dist<c.b-5);if(i<0||dist<l[i].a-300)return null;
+  const c=l[i],on=dist>=c.a;return{R,c,i,n:l.length,on,x:on?(dist-c.a)/(c.b-c.a):0,left:on?c.b-dist:c.a-dist,up:on?upTo(R,dist,c.b):upTo(R,c.a,c.b)};
+}
+function hillHtml(R,c,px){ // Stücke gleicher Länge, so viele wie lesbar nebeneinander passen
+  const t=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--t'))||1,max=Math.max(3,Math.min(14,Math.floor((px||320)/(32*t)))),L=c.b-c.a,n=Math.max(1,Math.min(max,Math.round(L/100))),lo=Math.min(hAt(R,c.a),hAt(R,c.b)),top=Math.max(c.up,L*.05),Y=d=>(84-(hAt(R,d)-lo)/top*80).toFixed(1);
+  let p='',z='';for(let i=0;i<n;i++){const a=c.a+L*i/n,b=c.a+L*(i+1)/n,g=(hAt(R,b)-hAt(R,a))/(b-a),X=d=>((d-c.a)/L*1000).toFixed(1);let d=`M${X(a)} 100V${Y(a)}`;for(let k=1;k<=6;k++){const q=a+(b-a)*k/6;d+=`L${X(q)} ${Y(q)}`}
+    p+=`<path d="${d}V100Z" style="fill:${ZC[g<.02?0:g<.04?1:g<.06?2:g<.09?3:4]};stroke:var(--glass);stroke-width:1.5" vector-effect="non-scaling-stroke"/>`;z+=`<i>${dec(g*100,0)}\u202f%</i>`}
+  return`<div class="hill"><svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">${p}</svg><div aria-hidden="true">${z}</div></div>`;
+}
+let hlk='',hlx=-1;
+function hillUi(q){ // Karte im großen Bild
+  $('hill').hidden=!q;if(!q||!scn.big)return;
+  txt('hlt',q.on?`Anstieg ${q.i+1} von ${q.n}`:`Anstieg in ${mT(q.left)}`);txt('hlr',q.on?`noch ${mT(q.left)}`:mT(q.c.len));txt('hls',`${q.on?'noch ':''}${q.up} Höhenmeter, Ø\u00a0${dec(q.c.up/q.c.len*100,1)}\u00a0%, bis ${dec(q.c.max*100,0)}\u00a0%`);
+  const k=[q.R.id,q.i,$('hlb').clientWidth,cfg.zoom].join();if(k!==hlk){hlk=k;hlx=-1;$('hlp').innerHTML=hillHtml(q.R,q.c,$('hlb').clientWidth)}
+  const x=Math.round(q.x*1000)/1000;if(x!==hlx){hlx=x;$('hlv').style.transform=`scaleX(${x})`;$('hlm').style.transform=`translateX(${x*100}%)`}
+}
 function roadTime(R,p){let t=0,v=5;for(let d=0;d<R.len;d+=100){const e=Math.min(100,R.len-d);v=Math.min(17,roadV(p,(hAt(R,d+e)-hAt(R,d))/e));t+=e/Math.max(.8,v)}return Math.round(t/60)*60} // bergab höchstens 60 km/h
 const hhmm=s=>{const m=Math.round(s/60);return m<60?`${m} Minuten`:`${Math.floor(m/60)}:${String(m%60).padStart(2,'0')} Stunden`};
 function routeUi(){
-  const l=routes(),k=[l.map(x=>x.id+x.n+Object.keys(x.g)).join(),cfg.route,cfg.foe,roEdit,cfg.kg,cfg.autog,cfg.roHr,cfg.d3,cfg.d3lite,roF.d,roF.h].join('|');if(k===roKey)return;roKey=k;
+  const l=routes(),k=[l.map(x=>x.id+x.n+Object.keys(x.g)).join(),cfg.route,cfg.foe,roEdit,cfg.kg,cfg.autog,cfg.roHr,cfg.d3,cfg.d3lite,cfg.hill,roF.d,roF.h].join('|');if(k===roKey)return;roKey=k;
   if(!routeById(cfg.route)&&l.length){cfg.route=l[0].id;store()}
   const many=l.length>=6;if(many&&!roFlt){roFlt=filterUi(roF,routeUi);$('rolist').before(roFlt)}if(roFlt){if(!many&&filtered(roF))roFlt.clear();roFlt.hidden=!many}
-  const el=$('rolist'),show=l.filter(x=>fits(roF,x.len/1000,climb(x)));el.innerHTML='';if(!show.length&&l.length)el.append(node('p','lab','Keine gespeicherte Strecke passt zum Filter.'));$('rohelp').hidden=l.length>0&&!roEdit;$('autog').checked=cfg.autog;$('d3').checked=cfg.d3;$('d3lite').checked=cfg.d3lite;$('d3l').hidden=!cfg.d3;$('rohr').checked=cfg.roHr;$('autogl').hidden=cfg.roHr;if(document.activeElement!==$('kg'))$('kg').value=cfg.kg;
+  const el=$('rolist'),show=l.filter(x=>fits(roF,x.len/1000,climb(x)));el.innerHTML='';if(!show.length&&l.length)el.append(node('p','lab','Keine gespeicherte Strecke passt zum Filter.'));$('rohelp').hidden=l.length>0&&!roEdit;$('autog').checked=cfg.autog;$('d3').checked=cfg.d3;$('hillc').checked=cfg.hill;$('d3lite').checked=cfg.d3lite;$('d3l').hidden=!cfg.d3;$('rohr').checked=cfg.roHr;$('autogl').hidden=cfg.roHr;if(document.activeElement!==$('kg'))$('kg').value=cfg.kg;
   for(const R of show){
     const b=node('button','ro'),i=node('i');b.type='button';b.setAttribute('aria-pressed',R.id===cfg.route);i.innerHTML=routeSvg(R);
     b.append(i,node('b','',R.n),node('span','lab',`${kmT(R.len)} km, ${climb(R)} Höhenmeter`));b.onclick=()=>{cfg.route=R.id;if(!R.g[cfg.foe])cfg.foe=['last','best','file'].find(k=>R.g[k])||'last';store();ui()};
@@ -2090,9 +2138,10 @@ function heroUi(){
 let crs={k:'',g:[],T:1,x:-1};
 function courseUi(){
   if(onRoad()){
-    const R=theRoute();if(crs.s!==R){crs={s:R,k:'',g:[],T:1,x:-1};$('cprof').innerHTML=routeSvg(R)}
-    const x=Math.round(Math.min(1,dist/R.len)*1000)/1000;if(x!==crs.x){crs.x=x;$('veil').style.transform=`scaleX(${x})`;$('pos').style.transform=`translateX(${x*100}%)`}return;
+    const R=theRoute(),q=climbNow(),k=q?'a'+q.i+'/'+$('course').clientWidth+'/'+cfg.zoom:'';if(crs.s!==R||crs.k!==k){crs={s:R,k,g:[],T:1,x:-1};$('course').classList.toggle('tall',cfg.hill&&climbsOf(R).length>0);$('cprof').innerHTML=q?hillHtml(R,q.c,$('course').clientWidth):routeSvg(R)}
+    const x=Math.round(q?q.x*1000:Math.min(1,dist/R.len)*1000)/1000;if(x!==crs.x){crs.x=x;$('veil').style.transform=`scaleX(${x})`;$('pos').style.transform=`translateX(${x*100}%)`}return;
   }
+  $('course').classList.remove('tall');
   const act=inPlan(),warm=warmOn||elapsed>=cfg.hrWarm*60,z=[cfg.ftp,cfg.maxHR].join();
   const k=act?z+(cfg.mode==='test'?segs[segI].a:''):[z,cfg.mode,cfg.watt,cfg.hrT,cfg.hrWarm,cfg.dur,warm].join();
   if(crs.s!==segs||crs.k!==k){
@@ -2138,7 +2187,7 @@ function draw(){
   $('tlab').classList.toggle('warn',low||(h&&!!hr.alarm));
   for(const b of document.querySelectorAll('.gauto')){b.hidden=!(roGear()&&road.r);b.setAttribute('aria-pressed',cfg.autog);b.textContent='Automatisch schalten: '+(cfg.autog?'an':'aus')}
   if(roGear()){
-    txt('tgt',dec((road.r?road.gs:slopeAt(theRoute(),0))*100,1)+'\u00a0%');txt('tunit',road.r?`Gang ${road.gear+1}, ${dec(road.v*3.6,0)} km/h`:'');txt('tlab',armed?WAIT:'Steigung');$('tlab').classList.remove('warn');
+    txt('tgt',dec((road.r?road.gs:slopeAt(theRoute(),0))*100,1)+'\u00a0%');txt('tunit',road.r?`Gang ${road.gear+1}, ${dec(road.v*3.6,0)} km/h`:'');{const q=climbNow();txt('tlab',armed?WAIT:!q?'Steigung':q.on?`Anstieg, noch ${mT(q.left)} und ${q.up}\u00a0m hoch`:`Steigung, Anstieg in ${mT(q.left)}`)}$('tlab').classList.remove('warn');
   }
   tapeUi(h,soll,h?live.h||null:ist);
   if(!$('seg').hidden){
@@ -2380,7 +2429,7 @@ function scene3(dt,gap){ // true: Bild ist gezeichnet
   if(!W.ready){if((W.fail>5&&!W.good)||now()-w3.at>90000)off3('Die Kartendaten für 3D kommen nicht an.');return false}
   if(!ok)return w3.shown;
   if(!w3.shown){w3.shown=true;$('sc3').style.visibility='';w3.slow=w3.crawl=0;scn.key=''}
-  if(run&&gap<400&&W.idle){w3.avg+=(gap-w3.avg)*.012;if(w3.avg>46&&W.q<2){w3.avg=33;W.quality(W.q+1);note('3D gröber, Stufe '+W.q)}} // auf Dauer unter etwa 22 Bildern je Sekunde
+  if(run&&gap<400&&W.idle){w3.avg+=(gap-w3.avg)*.012;if(w3.avg>46&&W.q<2){w3.avg=33;w3.slow=0;W.quality(W.q+1);note('3D gröber, Stufe '+W.q)}} // auf Dauer unter etwa 22 Bildern je Sekunde
   if(run&&gap<1000){ // nur während der Fahrt messen, einzelne Ruckler beim Aufbau zählen kaum
     w3.slow=gap>75?w3.slow+1:Math.max(0,w3.slow-.34);if(w3.slow>25){w3.slow=0;if(W.q<3){W.quality(W.q+1);note('3D gröber, Stufe '+W.q)}else w3.crawl++}
     if(w3.crawl>2){off3('Für die 3D-Landschaft ist dieses Gerät gerade zu langsam.');return false}
@@ -2408,7 +2457,7 @@ function sceneUi(){ // viermal je Sekunde aus draw(): stößt das Bild an, wenn 
   $('scene').hidden=!cfg.scene;document.body.classList.toggle('road',cfg.scene);
   if(!cfg.scene){bigUi(false);return}
   btn3();if(!scn.raf)scn.raf=requestAnimationFrame(sceneFrame);
-  if(!scn.big)return;
+  hillUi(climbNow());if(!scn.big)return;
   const h=hrMode(),ro=roGear();txt('bz',ro?dec(road.gs*100,1)+'\u00a0%':h?Math.round(goal()):target());txt('bzl',ro?`Gang ${road.gear+1}`:h?'Ziel-Puls':'Ziel');txt('bp',watts(3)??'–');txt('bh',live.h||'–');txt('bc',live.c==null?'–':Math.round(live.c));txt('bt',fmt(Math.floor(elapsed)));
   const seg=!$('seg').hidden;txt('bsn',armed?WAIT:!run&&elapsed>0?'Pause':seg?$('segname').textContent:'');txt('bsl',seg&&run?$('segleft').textContent:'');
 }
@@ -2768,6 +2817,7 @@ $('beep').checked=cfg.beep;$('beep').onchange=()=>{cfg.beep=$('beep').checked;st
 $('adapt').checked=cfg.adapt;$('adapt').onchange=()=>{cfg.adapt=$('adapt').checked;if(!cfg.adapt&&ease<1){easeNew();apply()}store();draw()};
 $('roadd').onclick=()=>$('rofile').click();$('rostrava').onclick=()=>{stOpen=!stOpen;stEdit=false;stravaUi();if(stOpen&&stGet().rt&&!stList.length)stMore()};$('rofile').onchange=()=>routeFiles([...$('rofile').files]);
 for(const b of document.querySelectorAll('.gauto'))b.onclick=()=>{cfg.autog=!cfg.autog;road.hold=0;store();draw();if(tab==='drive')ui()}; // der Gang bleibt, nur wer schaltet, ändert sich
+$('hillc').onchange=()=>{cfg.hill=$('hillc').checked;store();ui()};
 $('d3lite').onchange=()=>{cfg.d3lite=$('d3lite').checked;w3.avg=33;w3.slow=0;if(w3.W)w3.W.quality(cfg.d3lite?2:0);store();ui()};
 $('d3').onchange=()=>{cfg.d3=$('d3').checked;w3.off='';store();ui()};
 $('d3btn').onclick=()=>{cfg.d3=w3.off?true:!cfg.d3;w3.off='';w3.tries=0;store();scn.key='';ctlTill=Math.max(ctlTill,now()+3000);draw();if(cfg.d3&&!w3.W)say('Die 3D-Landschaft wird geladen.')};
