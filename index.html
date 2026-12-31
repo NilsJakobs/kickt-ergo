@@ -555,6 +555,7 @@ body[data-tab=live] main{overflow-anchor:none}
       <div id="rofoe" hidden><p class="lab">Vergleichen mit</p><div class="tabs" id="foes"></div></div>
       <div class="group">
         <label class="check"><span>3D-Landschaft (Versuch)<small>Zeigt in „Live“ echtes Gelände, Wald, Wasser und Häuser an deiner Strecke. Braucht Internet, etwas Datenvolumen und mehr Akku.</small></span><input type="checkbox" id="d3"></label>
+        <label class="check" id="d3l"><span>3D einfacher zeichnen<small>Ohne Schatten und mit weniger Bäumen. Hilft, wenn es ruckelt oder der Akku schnell leer wird.</small></span><input type="checkbox" id="d3lite"></label>
         <label class="check"><span>Nach Puls fahren<small>Die App hält deinen Ziel-Puls. Die Steigung ändert dann nur dein Tempo, nicht die Watt.</small></span><input type="checkbox" id="rohr"></label>
         <label class="check" id="autogl"><span>Automatisch schalten<small>Hält dich bei etwa 85 U/min. Aus: Du schaltest selbst mit + und − oder am Zwift Ride.</small></span><input type="checkbox" id="autog"></label>
         <label class="one"><span>Dein Gewicht<small>in kg, bestimmt das Tempo am Berg</small></span><input type="number" id="kg" min="35" max="180" inputmode="numeric"></label>
@@ -706,7 +707,7 @@ const $=id=>document.getElementById(id);
 const txt=(e,v)=>{if(typeof e==='string')e=$(e);v=String(v);if(e.textContent!==v)e.textContent=v};
 document.addEventListener('touchstart',()=>{},{passive:true}); // erst damit zeigt iOS gedrückte Tasten sofort an
 const FTMS=0x1826,CPS=0x1818,WAHOO_SVC='a026ee0b-0a7d-4ab3-97fa-f1500f9feb8b',WAHOO_CP='a026e005-0a7d-4ab3-97fa-f1500f9feb8b';
-const VER=41;
+const VER=42;
 // Bluefy liefert Fehler teils als Text statt als Error-Objekt
 const why=e=>(typeof e==='string'?e:e&&(e.message||e.name||e.code))||'unbekannter Fehler';
 const detail=e=>{ // alles, was der Browser zum Fehler hergibt
@@ -770,7 +771,7 @@ const limit=(p,ms)=>{let t;return Promise.race([p,new Promise((_,no)=>t=setTimeo
 const fmt=s=>{s=Math.max(0,Math.round(s));const h=s/3600|0,m=(s%3600)/60|0,x=String(s%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${x}`:`${m}:${x}`};
 
 /* ---------- Einstellungen ---------- */
-const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,adapt:true,kg:75,autog:true,roHr:false,d3:false,route:'',foe:'last',blocks:[],fields:null,charts:null,win:10,theme:'dark',auto:true,zoom:1,scene:!matchMedia('(prefers-reduced-motion:reduce)').matches};
+const DEF={watt:150,mode:'manual',guard:true,wuM:10,wuW:120,onM:4,onW:220,ofM:3,ofW:120,cdM:5,cdW:100,rep:4,hrT:140,hrMax:200,hrMin:80,maxHR:190,mpc:true,ivH:false,wuH:125,onH:160,ofH:130,cdH:115,ramp:false,beep:true,ftp:261,dur:0,hrWarm:10,adapt:true,kg:75,autog:true,roHr:false,d3:false,d3lite:false,route:'',foe:'last',blocks:[],fields:null,charts:null,win:10,theme:'dark',auto:true,zoom:1,scene:!matchMedia('(prefers-reduced-motion:reduce)').matches};
 let cfg={...DEF};
 try{cfg={...DEF,...JSON.parse(localStorage.getItem('kickr-ergo')||'{}')}}catch(e){}
 const store=()=>{try{localStorage.setItem('kickr-ergo',JSON.stringify(cfg))}catch(e){}};
@@ -1844,10 +1845,10 @@ function routeSvg(R,cls='prof'){ // Höhenprofil, steile Stellen in den Farben d
 function roadTime(R,p){let t=0,v=5;for(let d=0;d<R.len;d+=100){const e=Math.min(100,R.len-d);v=Math.min(17,roadV(p,(hAt(R,d+e)-hAt(R,d))/e));t+=e/Math.max(.8,v)}return Math.round(t/60)*60} // bergab höchstens 60 km/h
 const hhmm=s=>{const m=Math.round(s/60);return m<60?`${m} Minuten`:`${Math.floor(m/60)}:${String(m%60).padStart(2,'0')} Stunden`};
 function routeUi(){
-  const l=routes(),k=[l.map(x=>x.id+x.n+Object.keys(x.g)).join(),cfg.route,cfg.foe,roEdit,cfg.kg,cfg.autog,cfg.roHr,cfg.d3,roF.d,roF.h].join('|');if(k===roKey)return;roKey=k;
+  const l=routes(),k=[l.map(x=>x.id+x.n+Object.keys(x.g)).join(),cfg.route,cfg.foe,roEdit,cfg.kg,cfg.autog,cfg.roHr,cfg.d3,cfg.d3lite,roF.d,roF.h].join('|');if(k===roKey)return;roKey=k;
   if(!routeById(cfg.route)&&l.length){cfg.route=l[0].id;store()}
   const many=l.length>=6;if(many&&!roFlt){roFlt=filterUi(roF,routeUi);$('rolist').before(roFlt)}if(roFlt){if(!many&&filtered(roF))roFlt.clear();roFlt.hidden=!many}
-  const el=$('rolist'),show=l.filter(x=>fits(roF,x.len/1000,climb(x)));el.innerHTML='';if(!show.length&&l.length)el.append(node('p','lab','Keine gespeicherte Strecke passt zum Filter.'));$('rohelp').hidden=l.length>0&&!roEdit;$('autog').checked=cfg.autog;$('d3').checked=cfg.d3;$('rohr').checked=cfg.roHr;$('autogl').hidden=cfg.roHr;if(document.activeElement!==$('kg'))$('kg').value=cfg.kg;
+  const el=$('rolist'),show=l.filter(x=>fits(roF,x.len/1000,climb(x)));el.innerHTML='';if(!show.length&&l.length)el.append(node('p','lab','Keine gespeicherte Strecke passt zum Filter.'));$('rohelp').hidden=l.length>0&&!roEdit;$('autog').checked=cfg.autog;$('d3').checked=cfg.d3;$('d3lite').checked=cfg.d3lite;$('d3l').hidden=!cfg.d3;$('rohr').checked=cfg.roHr;$('autogl').hidden=cfg.roHr;if(document.activeElement!==$('kg'))$('kg').value=cfg.kg;
   for(const R of show){
     const b=node('button','ro'),i=node('i');b.type='button';b.setAttribute('aria-pressed',R.id===cfg.route);i.innerHTML=routeSvg(R);
     b.append(i,node('b','',R.n),node('span','lab',`${kmT(R.len)} km, ${climb(R)} Höhenmeter`));b.onclick=()=>{cfg.route=R.id;if(!R.g[cfg.foe])cfg.foe=['last','best','file'].find(k=>R.g[k])||'last';store();ui()};
@@ -2353,7 +2354,7 @@ function rider(g,u,ph){ // von hinten, Maße in m, Beine drehen mit der echten T
 /* ---------- 3D-Landschaft ----------
    Steckt in welt.js und wird erst geladen, wenn sie eingeschaltet ist. Bis sie bereit ist und wenn etwas schiefgeht, bleibt das gezeichnete Bild.
    Kommt das Gerät nicht nach, wird sie stufenweise gröber und schaltet sich zuletzt ab: Die Verbindung zum Kickr geht vor. */
-const w3={W:null,R:null,busy:false,off:'',tries:0,slow:0,crawl:0,at:0,shown:false,w:0,h:0};
+const w3={W:null,R:null,busy:false,off:'',tries:0,slow:0,crawl:0,at:0,shown:false,w:0,h:0,avg:33};
 const has3=()=>onRoad()&&!!road.r&&!!road.r.c;
 function close3(){if(w3.W)try{w3.W.dispose()}catch(e){}w3.W=null;w3.R=null;if(w3.shown||!$('sc3').hidden){w3.shown=false;$('sc3').hidden=true;const n=$('sc3').cloneNode();$('sc3').replaceWith(n)}} // neue Leinwand, die alte ist an die beendete Grafik gebunden
 function off3(t){close3();w3.off=t;note('3D-Landschaft aus: '+t);say(`${t} Du siehst wieder das gezeichnete Bild.`);scn.key=''}
@@ -2364,7 +2365,7 @@ async function open3(R){
     const names=[[0,'Start'],[R.len,'Ziel']];for(let d=5000;d<R.len-1500;d+=5000)names.push([d,d/1000+' km']);
     const cv=$('sc3');cv.hidden=false;cv.style.visibility='hidden';fit3();const W=await limit(M.openWorld({canvas:cv,line:readLine(R.c),step:R.st,len:R.len,names,dusk:late()}),30000);
     if(w3.R!==R||!cfg.d3){W.dispose();return}
-    cv.addEventListener('webglcontextlost',e=>{e.preventDefault();if(w3.W===W)off3('Die Grafik ist ausgefallen.')});w3.W=W;w3.slow=w3.crawl=0;w3.at=now();w3.w=0;note('3D-Landschaft geladen');
+    cv.addEventListener('webglcontextlost',e=>{e.preventDefault();if(w3.W===W)off3('Die Grafik ist ausgefallen.')});w3.W=W;w3.slow=w3.crawl=0;w3.at=now();w3.w=0;w3.avg=33;W.quality(cfg.d3lite?2:0);note('3D-Landschaft geladen');
   }catch(e){if(w3.R===R){w3.tries++;if(w3.tries<2){w3.R=null;w3.retry=now()+5000}else off3(navigator.onLine===false?'Ohne Internet gibt es keine 3D-Landschaft.':'Die 3D-Landschaft ließ sich nicht laden.');note('3D: '+why(e))}}
   finally{w3.busy=false}
 }
@@ -2379,6 +2380,7 @@ function scene3(dt,gap){ // true: Bild ist gezeichnet
   if(!W.ready){if((W.fail>5&&!W.good)||now()-w3.at>90000)off3('Die Kartendaten für 3D kommen nicht an.');return false}
   if(!ok)return w3.shown;
   if(!w3.shown){w3.shown=true;$('sc3').style.visibility='';w3.slow=w3.crawl=0;scn.key=''}
+  if(run&&gap<400&&W.idle){w3.avg+=(gap-w3.avg)*.012;if(w3.avg>46&&W.q<2){w3.avg=33;W.quality(W.q+1);note('3D gröber, Stufe '+W.q)}} // auf Dauer unter etwa 22 Bildern je Sekunde
   if(run&&gap<1000){ // nur während der Fahrt messen, einzelne Ruckler beim Aufbau zählen kaum
     w3.slow=gap>75?w3.slow+1:Math.max(0,w3.slow-.34);if(w3.slow>25){w3.slow=0;if(W.q<3){W.quality(W.q+1);note('3D gröber, Stufe '+W.q)}else w3.crawl++}
     if(w3.crawl>2){off3('Für die 3D-Landschaft ist dieses Gerät gerade zu langsam.');return false}
@@ -2766,6 +2768,7 @@ $('beep').checked=cfg.beep;$('beep').onchange=()=>{cfg.beep=$('beep').checked;st
 $('adapt').checked=cfg.adapt;$('adapt').onchange=()=>{cfg.adapt=$('adapt').checked;if(!cfg.adapt&&ease<1){easeNew();apply()}store();draw()};
 $('roadd').onclick=()=>$('rofile').click();$('rostrava').onclick=()=>{stOpen=!stOpen;stEdit=false;stravaUi();if(stOpen&&stGet().rt&&!stList.length)stMore()};$('rofile').onchange=()=>routeFiles([...$('rofile').files]);
 for(const b of document.querySelectorAll('.gauto'))b.onclick=()=>{cfg.autog=!cfg.autog;road.hold=0;store();draw();if(tab==='drive')ui()}; // der Gang bleibt, nur wer schaltet, ändert sich
+$('d3lite').onchange=()=>{cfg.d3lite=$('d3lite').checked;w3.avg=33;w3.slow=0;if(w3.W)w3.W.quality(cfg.d3lite?2:0);store();ui()};
 $('d3').onchange=()=>{cfg.d3=$('d3').checked;w3.off='';store();ui()};
 $('d3btn').onclick=()=>{cfg.d3=w3.off?true:!cfg.d3;w3.off='';w3.tries=0;store();scn.key='';ctlTill=Math.max(ctlTill,now()+3000);draw();if(cfg.d3&&!w3.W)say('Die 3D-Landschaft wird geladen.')};
 $('rohr').onchange=()=>{cfg.roHr=$('rohr').checked;hr.w=null;hr.alarm='';store();ui()};
