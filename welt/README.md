@@ -1,6 +1,6 @@
 # 3D-Landschaft
 
-`welt.src.js` ist die Quelle, `detail.js` enthält Fassaden, Dächer, Straßenbelag und Baumformen, `../welt.js` das gebaute Bündel, das die App bei eingeschalteter 3D-Landschaft nachlädt.
+`welt.src.js` ist die Quelle, `detail.js` enthält Fassaden, Dächer, Straßenbelag und Baumformen, `rider.js` den Radfahrer und seine Bewegung, `leben.js` Vögel, Autos und Kühe, `../welt.js` das gebaute Bündel, das die App bei eingeschalteter 3D-Landschaft nachlädt.
 
 Bauen (Node nötig, im Hauptordner des Repositorys):
 
@@ -11,7 +11,7 @@ npx esbuild welt/welt.src.js --bundle --format=esm --minify --target=safari15 --
 
 ## Was echt ist und was erfunden
 
-Echt sind Verlauf, Gelände, Lage der Straßen und Wege, Grundriss und Höhe der Häuser, Wald- und Wasserflächen. Erfunden, aber je Ort immer gleich, sind Fassaden, Dachformen, Farben, Baumarten, Laternen und Straßenmarkierungen.
+Echt sind Verlauf, Gelände, Lage der Straßen und Wege, Grundriss und Höhe der Häuser, Wald- und Wasserflächen. Erfunden, aber je Ort immer gleich, sind Fassaden, Dachformen, Farben, Baumarten, Laternen, Straßenmarkierungen, Autos, Vögel und Kühe.
 
 ## Daten
 

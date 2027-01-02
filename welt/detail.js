@@ -74,7 +74,7 @@ export function roadMat() {
          c=vec3(.158,.166,.172)*(.86+.28*big)*(1.+grit*.55+med*.14);
          float lane=(abs(ae-w*.5)-.72)/.3;c*=1.-.13*exp(-lane*lane)*step(2.2,w);
          float cr=abs(nn(q*.42+7.)-.5)+abs(nn(q*2.6)-.5)*.05;c*=1.-.5*mid*(1.-smoothstep(.004,.013,cr))*smoothstep(.5,.62,nn(q*.06+3.));
-         float z=floor(vS/23.),r1=hh(vec2(z,3.)),r2=hh(vec2(z,9.));if(r1>.72&&w>2.){vec2 b=vec2(e-(r2-.5)*w*1.1,mod(vS,23.)-6.-r2*8.),a=abs(b)-vec2(.55+r2*.6,1.2+r1*2.);float o=max(a.x,a.y);c=mix(c,c*.82,1.-smoothstep(0.,.02+fwidth(o),o));c*=1.-.22*near*ln(o,.025);}
+         float z=floor(vS/23.),r1=hh(vec2(z,3.)),r2=hh(vec2(z,9.));if(r1>.72&&w>2.){vec2 b=vec2(e-(r2-.5)*w*1.1,mod(vS,23.)-6.-r2*8.),a=abs(b)-vec2(.55+r2*.6,1.2+r1*2.);float o=max(a.x,a.y);c=mix(c,c*.9,1.-smoothstep(-.02,.05+fwidth(o),o));}
          c=mix(c,vec3(.19,.17,.12),smoothstep(w-.55,w,ae+nn(q*1.9)*.25)*(vR.w<.5?.45:.12));
          float wear=.62+.38*smoothstep(.25,.6,nn(q*2.3)*.6+nn(q*11.)*.4),l=0.;
          if(vR.w<1.5&&w>=2.7)l=ln(e,.06)*step(mod(vS,10.),4.);if(vR.w<.5&&w>=3.2)l=max(l,ln(ae-w+.24,.06));c=mix(c,vec3(.78,.79,.76),l*wear);
