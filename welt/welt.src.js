@@ -169,10 +169,10 @@ export class World {
     const a = this.px(zoom, i, j), b = this.px(zoom, i + 1, j), c = this.px(zoom, i, j + 1), d = this.px(zoom, i + 1, j + 1), h = (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
     if (h === h) return h; for (const q of [a, b, c, d]) if (q === q) return q; return NaN;
   }
-  need(s) { // Kacheln rund um den Fahrer und die nächsten Kilometer anfordern
-    const i0 = clamp(Math.floor(s / this.step), 0, this.n - 1), i1 = Math.min(this.n - 1, i0 + Math.ceil(3200 / this.step));
+  need(s, dir = 1) { // Kacheln rund um den Fahrer und die nächsten Kilometer anfordern
+    const i0 = clamp(Math.floor(s / this.step), 0, this.n - 1), i1 = clamp(i0 + dir * Math.ceil(3200 / this.step), 0, this.n - 1);
     const mark = (x, z, r, p) => { for (const [dx, dz] of [[0, 0], [r, r], [r, -r], [-r, r], [-r, -r], [r, 0], [-r, 0], [0, r], [0, -r]]) { const [a, b] = this.tileOf(x + dx, z + dz, ZV); this.vtile(a, b, p + (dx || dz ? 3 : 0)); const [c, d] = this.tileOf(x + dx * 1.3, z + dz * 1.3, ZH); this.dtile(ZH, c, d, p); } };
-    for (let i = i0; i <= i1; i += Math.max(1, Math.round(160 / this.step))) mark(this.bx[i], this.bz[i], 900, (i - i0) * this.step / 200);
+    for (let i = i0; dir > 0 ? i <= i1 : i >= i1; i += dir * Math.max(1, Math.round(160 / this.step))) mark(this.bx[i], this.bz[i], 900, Math.abs(i - i0) * this.step / 200);
     const X = this.bx[i0], Z = this.bz[i0], F = FARW / 2 + 1600; for (const dx of [-F, 0, F]) for (const dz of [-F, 0, F]) { const [a, b] = this.tileOf(X + dx, Z + dz, ZF); this.dtile(ZF, a, b, 6); this.want(this.vt, 'f' + a + '/' + b, this.o.vector.replace('{z}', ZF).replace('{x}', a).replace('{y}', b), (t, u) => { t.d = this.toWorld(readTile(u), a, b, ZF); }, 7); }
     this.pump();
     // weit entfernte Kacheln wieder freigeben
@@ -180,8 +180,8 @@ export class World {
   }
 
   /* ---------- Straße: auf die Wege der Karte rücken, Höhe aus dem Gelände ---------- */
-  settle(s) {
-    const i0 = Math.max(0, Math.floor((s - 900) / this.step)), i1 = Math.min(this.n - 1, Math.ceil((s + 3400) / this.step)), todo = new Set(), ok = new Map();
+  settle(s, dir = 1) {
+    const i0 = Math.max(0, Math.floor((s - (dir > 0 ? 900 : 3400)) / this.step)), i1 = Math.min(this.n - 1, Math.ceil((s + (dir > 0 ? 3400 : 900)) / this.step)), todo = new Set(), ok = new Map();
     for (let i = i0; i <= i1; i++) if (!this.raw[i]) { const [a, b] = this.tileOf(this.bx[i], this.bz[i], ZV), k = a + '/' + b, t = this.vt.get(k), [c, d] = this.tileOf(this.bx[i], this.bz[i], ZH), h = this.dem.get(ZH + '/' + c + '/' + d); if (t && t.st && h && h.st) ok.set(k, (ok.get(k) ?? true)); else ok.set(k, false); }
     for (const [k, v] of ok) if (v) todo.add(k);
     for (const k of todo) { this.match(k); break; } // eine Kachel je Bild
@@ -212,6 +212,16 @@ export class World {
     const f = clamp(s / this.step, 0, this.n - 1.0001), i = Math.floor(f), t = f - i, k = j => clamp(i + j, 0, this.n - 1), a = k(-1), b = i, c = k(1), d = k(2), t2 = t * t, t3 = t2 * t;
     const cr = A => .5 * (2 * A[b] + (A[c] - A[a]) * t + (2 * A[a] - 5 * A[b] + 4 * A[c] - A[d]) * t2 + (3 * A[b] - A[a] - 3 * A[c] + A[d]) * t3), dv = A => .5 * ((A[c] - A[a]) + 2 * (2 * A[a] - 5 * A[b] + 4 * A[c] - A[d]) * t + 3 * (3 * A[b] - A[a] - 3 * A[c] + A[d]) * t2);
     o.x = cr(this.x); o.y = cr(this.y); o.z = cr(this.z); const ex = dv(this.x), ez = dv(this.z), l = Math.hypot(ex, ez) || 1; o.dx = ex / l; o.dz = ez / l; o.g = dv(this.y) / l; o.w = lerp(this.hw[b], this.hw[c], t); o.un = this.un[b]; o.ok = this.fin[a] && this.fin[b] && this.fin[c] && this.fin[d]; return o;
+  }
+  /* Gefahren wird ab Meter o.from über o.leg Meter, auf Wunsch mehrmals hin und zurück (o.total). d zählt alle gefahrenen Meter, s ist die Stelle auf der Straße. */
+  way(d) {
+    const L = this.o.leg || this.len, F = this.o.from || 0, last = Math.round((this.o.total || L) / L) - 1; if (last < 1) return { s: F + clamp(d, 0, L), dir: 1, u: null, left: 1e9 };
+    const n = clamp(Math.floor(d / L), 0, last), f = clamp(d - n * L, 0, L), T = 9; return { s: F + (n % 2 ? L - f : f), dir: n % 2 ? -1 : 1, u: n < last && L - f < T ? f - L : n > 0 && f < T ? f : null, left: n < last ? L - f : 1e9, n };
+  }
+  pos(d, side = 0, o = {}) { // Lage des Fahrers: auf seiner Straßenseite, an der Wende im Bogen
+    const w = this.way(d); this.at(w.s, o); o.s = w.s; o.dir = w.dir; o.turn = w.u !== null; o.dx *= w.dir; o.dz *= w.dir; o.g *= w.dir;
+    if (w.u !== null) { const t = smooth(-9, 9, w.u), a = -Math.PI * (w.u < 0 ? t : t - 1), c = Math.cos(a), e = Math.sin(a), x = o.dx, z = o.dz; o.dx = x * c - z * e; o.dz = x * e + z * c; o.g *= Math.abs(c); }
+    const k = Math.min(1, o.w * .36) + side; o.x += -o.dz * k; o.z += o.dx * k; return o;
   }
   near(x0, z0, x1, z1, r) { const l = []; for (let i = 0; i + 1 < this.n; i++) if (this.fin[i] && this.fin[i + 1] && this.x[i] > x0 - r && this.x[i] < x1 + r && this.z[i] > z0 - r && this.z[i] < z1 + r) l.push(i); return l; }
   dist(x, z, l) { // Abstand zur Straße, dazu Höhe und halbe Breite dort
@@ -445,21 +455,21 @@ export class World {
     };
     const sh = new Mesh(new PlaneGeometry(.7, 1.9), new ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec2 u;void main(){gl_FragColor=vec4(0.,0.,0.,${ghost ? '.18' : '.42'}*(1.-smoothstep(.2,1.,length(u))));}` })); sh.rotation.x = -Math.PI / 2; sh.position.set(0, .06, .08); g.traverse(q => { q.receiveShadow = !ghost; }); g.add(sh); g.userData.pose(0, 0); return g;
   }
-  place(g, s, side, ph) { const q = this.at(s, {}), nx = -q.dz, nz = q.dx; g.position.set(q.x + nx * side, q.y + .02, q.z + nz * side); g.rotation.set(0, 0, 0); g.rotation.order = 'YXZ'; g.rotation.y = Math.atan2(q.dx, q.dz); g.rotation.x = -Math.atan(q.g); g.userData.pose(ph, s); return q; }
+  place(g, d, side, ph) { const q = this.pos(d, side); g.position.set(q.x, q.y + .02, q.z); g.rotation.set(0, 0, 0); g.rotation.order = 'YXZ'; g.rotation.y = Math.atan2(q.dx, q.dz); g.rotation.x = -Math.atan(q.g); g.userData.pose(ph, d); return q; }
 
   /* ---------- Ein Bild. s: Meter auf der Strecke, foe: Meter des Gegners oder null, budget: ms für den Aufbau ---------- */
-  frame(s, dt, ph, foe, budget = 9) {
-    if (this.dead) return false; const t0 = performance.now();
-    if (this.needAt === undefined || Math.abs(s - this.needAt) > 120) { this.needAt = s; this.need(s); }
-    this.settle(s); const here = this.at(s, {}), i = clamp(Math.floor(s / this.step), 0, this.n - 1), X = here.ok ? here.x : this.bx[i], Z = here.ok ? here.z : this.bz[i];
+  frame(d, dt, ph, foe, budget = 9) {
+    if (this.dead) return false; const t0 = performance.now(), W = this.way(d), s = W.s, dir = W.dir, e0 = W.left < 700 || dir < 0 ? AHEAD : BEHIND, e1 = dir < 0 ? W.left < 700 ? AHEAD : BEHIND : AHEAD;
+    if (this.needAt === undefined || Math.abs(s - this.needAt) > 120) { this.needAt = s; this.need(s, dir); }
+    this.settle(s, dir); const here = this.pos(d), i = clamp(Math.floor(s / this.step), 0, this.n - 1), X = here.ok ? here.x : this.bx[i], Z = here.ok ? here.z : this.bz[i];
     // welche Stücke gehören ins Bild?
     if (this.dirty || this.lastS === undefined || Math.abs(s - this.lastS) > 25) {
       this.dirty = false; this.lastS = s; const want = new Map(), q = {}, add = (x, z, r, p) => { for (let a = Math.floor((x - r) / CH); a <= Math.floor((x + r) / CH); a++) for (let b = Math.floor((z - r) / CH); b <= Math.floor((z + r) / CH); b++) { const mx = (a + .5) * CH - x, mz = (b + .5) * CH - z; if (Math.hypot(mx, mz) > r + CH * .5) continue; const k = a + '/' + b, v = p + Math.hypot(mx, mz) * .6; if (!want.has(k) || want.get(k)[2] > v) want.set(k, [a, b, v]); } };
-      add(X, Z, SIDE, 0); for (let e = 0; e <= AHEAD; e += 160) { if (s + e > this.len) break; const j = clamp(Math.round((s + e) / this.step), 0, this.n - 1); add(this.fin[j] ? this.x[j] : this.bx[j], this.fin[j] ? this.z[j] : this.bz[j], e < 900 ? 380 : 260, e); }
+      add(X, Z, SIDE, 0); for (let e = 0; e <= AHEAD; e += 160) { if (s + dir * e > this.len || s + dir * e < 0) break; const j = clamp(Math.round((s + dir * e) / this.step), 0, this.n - 1); add(this.fin[j] ? this.x[j] : this.bx[j], this.fin[j] ? this.z[j] : this.bz[j], e < 900 ? 380 : 260, e); }
       for (const [k, c] of this.chunks) if (!want.has(k) && Math.hypot((c.cx + .5) * CH - X, (c.cz + .5) * CH - Z) > SIDE + CH) this.drop(k, c);
       this.queue = [...want.values()].filter(([a, b]) => !this.chunks.has(a + '/' + b)).sort((a, b) => a[2] - b[2]); this.total = want.size;
-      const k0 = Math.max(0, Math.floor((s - BEHIND) / 200)), k1 = Math.floor(Math.min(this.len - 1, s + AHEAD) / 200); for (const [k, r] of this.roads) if (k < k0 || k > k1) { this.sc.remove(r.G); for (const o of r.own) o.dispose(); this.roads.delete(k); }
-      for (let k = k0; k <= k1; k++) if (!this.roads.has(k)) { const r = this.pave(k); if (r) this.roads.set(k, r); else break; }
+      const k0 = Math.max(0, Math.floor((s - e0) / 200)), k1 = Math.floor(Math.min(this.len - 1, s + e1) / 200); for (const [k, r] of this.roads) if (k < k0 || k > k1) { this.sc.remove(r.G); for (const o of r.own) o.dispose(); this.roads.delete(k); }
+      const km = clamp(Math.floor(s / 200), k0, k1); for (const [a, b] of [[km, 1], [km - 1, -1]]) for (let k = a; k >= k0 && k <= k1; k += b) if (!this.roads.has(k)) { const r = this.pave(k); if (r) this.roads.set(k, r); else break; }
       this.farUp(X, Z);
     }
     while (performance.now() - t0 < budget) { if (this.jobs.length) { const j = this.jobs[0]; if (j[1]() !== true) this.jobs.splice(this.jobs.indexOf(j), 1); continue; } const j = (this.queue || []).findIndex(([a, b]) => this.canBuild(a, b)); if (j < 0) break; const [[a, b]] = this.queue.splice(j, 1); this.build(a, b); }
@@ -468,8 +478,8 @@ export class World {
     if (!this.ready && here.ok && this.far && this.roads.size > 1 && near >= Math.min(10, this.total - 2)) this.ready = true;
     if (!here.ok) return false;
     // Fahrer, Gegner, Kamera
-    this.clock.value = (this.clock.value + dt) % 6283; this.place(this.me, s, 0, ph); if (!this.lodAt || Math.hypot(X - this.lodAt[0], Z - this.lodAt[1]) > 12 || this.lodAt[2] !== near) { this.lodAt = [X, Z, near]; this.detail(X, Z); const k = Math.floor(s / 200); for (const [i, r] of this.roads) if (r.fine) r.fine.visible = this.q < 2 && i >= k - 1 && i <= k + 1; } this.shadow(here); this.foe.visible = foe != null && Math.abs(foe - s) < 900 && this.at(foe, {}).ok; if (this.foe.visible) this.place(this.foe, foe, Math.abs(foe - s) < 7 ? 1.1 : .9, ph + 1);
-    const back = this.at(Math.max(0, s - 6.6), {}), a = this.at(Math.min(this.len, s + 16), {}), short = 6.6 - Math.min(6.6, s), bx = back.x - here.dx * short, bz = back.z - here.dz * short, cy = Math.max(back.y, here.y - 1.2) + 2.55, ly = lerp(here.y, a.y, .6) + 1.15; const e = this.camP ? 1 - Math.exp(-dt * 5) : 1; this.camP = this.camP || new Vector3(bx, cy, bz); if (Math.hypot(this.camP.x - bx, this.camP.z - bz) > 30) this.camP.set(bx, cy, bz); this.camP.lerp(new Vector3(bx, cy, bz), e);
+    this.clock.value = (this.clock.value + dt) % 6283; this.place(this.me, d, 0, ph); if (!this.lodAt || Math.hypot(X - this.lodAt[0], Z - this.lodAt[1]) > 12 || this.lodAt[2] !== near) { this.lodAt = [X, Z, near]; this.detail(X, Z); const k = Math.floor(s / 200); for (const [i, r] of this.roads) if (r.fine) r.fine.visible = this.q < 2 && i >= k - 1 && i <= k + 1; } this.shadow(here); this.foe.visible = foe != null && Math.abs(foe - d) < 900 && this.pos(foe).ok; if (this.foe.visible) this.place(this.foe, foe, Math.abs(foe - d) < 7 ? -1.1 : 0, ph + 1);
+    const all = this.o.total || this.o.leg || this.len, back = this.pos(Math.max(0, d - 6.6)), a = this.pos(Math.min(all, d + 16)); let short = 6.6 - Math.min(6.6, d); if (here.turn || back.turn) { back.x = here.x; back.z = here.z; short = 6.6; } if (here.turn || a.turn) { a.x = here.x + here.dx * 16; a.z = here.z + here.dz * 16; } const bx = back.x - here.dx * short, bz = back.z - here.dz * short, cy = Math.max(back.y, here.y - 1.2) + 2.55, ly = lerp(here.y, a.y, .6) + 1.15; const e = this.camP ? 1 - Math.exp(-dt * 5) : 1; this.camP = this.camP || new Vector3(bx, cy, bz); if (Math.hypot(this.camP.x - bx, this.camP.z - bz) > 30) this.camP.set(bx, cy, bz); this.camP.lerp(new Vector3(bx, cy, bz), e);
     const f = Math.hypot(this.camP.x - here.x, this.camP.z - here.z); if (f > 9 || f < 4) { this.camP.x = here.x + (this.camP.x - here.x) / (f || 1) * clamp(f, 4, 9); this.camP.z = here.z + (this.camP.z - here.z) / (f || 1) * clamp(f, 4, 9); }
     const lx = lerp(here.x, a.x, .75), lz = lerp(here.z, a.z, .75); this.tgt = this.tgt || new Vector3(lx, ly, lz); if (Math.hypot(this.tgt.x - lx, this.tgt.z - lz) > 40) this.tgt.set(lx, ly, lz); this.tgt.lerp(new Vector3(lx, ly, lz), this.first ? 1 - Math.exp(-dt * 4) : 1); this.first = true;
     this.cam.position.copy(this.camP); this.cam.lookAt(this.tgt); this.sky.position.copy(this.camP); this.r.render(this.sc, this.cam); return true;

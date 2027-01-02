@@ -73,3 +73,7 @@ Automatisches Schalten lässt sich auch während der Fahrt im Tab „Live“ und
 
 Anstiege: Auf einer echten Strecke zeigt „Live“ ab 300 m vor einem längeren Anstieg dessen Profil, in Farben nach Steigung und mit den Prozenten je Stück, dazu verbleibende Kilometer und Höhenmeter. Als Anstieg zählt, was mindestens 500 m lang und im Schnitt 3 % steil ist und 20 Höhenmeter bringt. Farben: unter 2 % grau, unter 4 % blau, unter 6 % grün, unter 9 % orange, darüber rot. Abschalten im Tab „Training“ unter „Strecke“.
 Seit Version 44 steht das Profil auch über den Diagrammen im Vollbild, abschaltbar mit „Anstiege auch über den Diagrammen“.
+
+Abschnitte (ab Version 45): Im Tab „Training“ lässt sich statt der ganzen Strecke ein erkannter Anstieg oder ein Abschnitt von Kilometer bis Kilometer fahren, bis zu neunmal. Dazwischen geht es denselben Weg zurück, Aufzeichnung und Karte bleiben dadurch ohne Sprung. Jede Wiederholung wird eine eigene Runde, und der Abschnitt merkt sich letzte und beste Zeit.
+
+Krafteinteilung (ab Version 45): Am Anstieg nennt „Live“ eine Leistung und die Zeit bis oben. „Locker“ ist 80 %, „Zügig“ 95 % der FTP. „Voll“ verteilt die Reserve (20 kJ) auf die Zeit bis oben, am letzten Anstieg bis auf 10 %, sonst bis auf 30 %. An steileren Stellen bis zu 10 % mehr, an flacheren weniger. Reicht die Reserve bei der getretenen Leistung nicht bis oben, kommt ein Hinweis, höchstens zweimal je Anstieg. Der Widerstand ändert sich dadurch nicht.
